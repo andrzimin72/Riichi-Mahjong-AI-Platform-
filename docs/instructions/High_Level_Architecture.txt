@@ -1,0 +1,20 @@
+┌─────────────────────────────────────────────────────────────┐
+│                    Mahjong RL System                        │
+├─────────────┬─────────────┬─────────────┬───────────────────┤
+│ Data        │ Training    │ Evaluation  │ LLM Strategic     │
+│ Pipeline    │ Engine      │ Framework   │ Director          │
+├─────────────┼─────────────┼─────────────┼───────────────────┤
+│ • Parser    │ • BC Train  │ • Metrics   │ • Analyzer        │
+│ • Rank      │ • PBT Swarm │ • Comparator│ • Advisor         │
+│   Filter    │ • Curriculum│ • Tenhou PT │ • Explainer       │
+│ • Shanten   │ • League    │ • Visualize │ • Cache           │
+│ • Belief    │ • Opponent  │             │                   │
+└─────────────┴─────────────┴─────────────┴───────────────────┘
+        │              │             │              │
+        ▼              ▼             ▼              ▼
+┌─────────────────────────────────────────────────────────────┐
+│              Environment (Gymnasium Multi-Agent)            │
+│   ┌─────────────┬─────────────┬─────────────────────────┐   │
+│   │ Mock Engine │ mjx Engine  │ Reward Calculator       │   │
+│   └─────────────┴─────────────┴─────────────────────────┘   │
+└─────────────────────────────────────────────────────────────┘
