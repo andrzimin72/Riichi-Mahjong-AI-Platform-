@@ -1,0 +1,56 @@
+# =============================================================================
+# requirements-dev.txt
+#
+# Development dependencies for code quality, testing, and interactive work.
+#
+# Installation:
+#   pip install -r requirements.txt -r requirements-dev.txt
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Testing
+# -----------------------------------------------------------------------------
+pytest>=8.0
+pytest-cov>=4.1
+pytest-timeout>=2.2       # Prevent hanging tests
+
+# -----------------------------------------------------------------------------
+# Code quality
+# -----------------------------------------------------------------------------
+# Ruff: Modern Python linter (replaces flake8, isort, pyupgrade)
+ruff>=0.3.0
+
+# Black: Code formatter
+black>=24.0.0
+
+# mypy: Static type checker
+mypy>=1.8.0
+
+# -----------------------------------------------------------------------------
+# Jupyter (for interactive exploration)
+# -----------------------------------------------------------------------------
+jupyter>=1.0.0
+ipykernel>=6.29.0
+ipywidgets>=8.0           # Interactive widgets for explorer notebook
+nbformat>=5.9             # Notebook format handling
+nbconvert>=7.0            # Notebook export (to HTML, PDF, etc.)
+
+# -----------------------------------------------------------------------------
+# Notebook testing (optional)
+# -----------------------------------------------------------------------------
+# pytest-notebook>=0.10   # Test Jupyter notebooks as part of pytest suite
+# NOTE: Uncomment if you want to test notebooks automatically
+
+# -----------------------------------------------------------------------------
+# Documentation (optional)
+# -----------------------------------------------------------------------------
+# sphinx>=7.0             # Documentation generator
+# sphinx-rtd-theme>=2.0   # Read the Docs theme
+# NOTE: Uncomment if you want to build Sphinx documentation
+
+# -----------------------------------------------------------------------------
+# Profiling (optional)
+# -----------------------------------------------------------------------------
+# py-spy>=0.3             # Sampling profiler for Python
+# memory-profiler>=0.61   # Memory usage profiling
+# NOTE: Uncomment if you need to profile training performance

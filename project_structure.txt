@@ -1,0 +1,237 @@
+# =============================================================================
+# Riichi Mahjong AI Platform Project — Directory Structure
+# =============================================================================
+#
+# A reinforcement learning system for Riichi Mahjong, featuring:
+#   - Behavioral Cloning (BC) from expert game logs
+#   - Population-Based Training (PBT) with Ray RLlib
+#   - Two neural architectures: CNN (Conv2D) and Transformer
+#   - Curriculum learning, league training, opponent modeling
+#   - Belief state tracking for defensive reasoning
+#   - LLM Strategic Director (Mistral Small 3.x) for analysis/advice/explanation
+#   - Comprehensive evaluation with Tenhou PT estimation and model comparison
+#   - W&B experiment tracking and hyperparameter sweeps
+#   - Distributed training infrastructure (single-node, multi-node, SLURM, cloud)
+#   - Rich visualization suite (board, policy, belief, attention, replay)
+#   - Interactive Jupyter explorer for model debugging
+#
+# State Tensor: 34 x 4 x 32 channels
+# Action Space: 46 discrete actions
+# =============================================================================
+
+
+riichi_mahjong_AI_platform_project/
+│
+├── README.md                          # Project documentation (TO BE WRITTEN)
+├── LICENSE                            # License file
+├── .gitignore                         # Git ignore rules
+├── .python-version                    # pyenv version pin (3.11.7)
+├── Makefile                           # Convenience commands (make test, make train-bc, etc.)
+├── pytest.ini                         # pytest configuration
+│
+├── requirements.txt                   # Core dependencies
+├── requirements-dev.txt               # Development dependencies (jupyter, linting)
+├── requirements-optional.txt          # Optional dependencies (engines, LLM, video)
+├── setup.sh                           # Automated setup script
+├── setup_cython.py                    # Cython extension build script
+├── project_structure.txt              # This file
+│
+├── configs/                           # Configuration files
+│   ├── pbt_config.yaml                # PBT hyperparameters + architecture
+│   ├── reward_weights.yaml            # Reward shaping weights (3 layers)
+│   ├── wandb_config.yaml              # W&B experiment tracking
+│   ├── wandb_sweep.yaml               # W&B hyperparameter sweep
+│   ├── curriculum.yaml                # Curriculum learning stages
+│   ├── league.yaml                    # League training configuration
+│   ├── llm_director.yaml              # LLM Strategic Director config
+│   ├── ray_cluster.yaml               # Ray cluster topology
+│   └── sweeps/                        # Pre-configured sweep definitions
+│       ├── bc_sweep.yaml              # Behavioral Cloning sweep
+│       ├── architecture_sweep.yaml    # CNN vs Transformer sweep
+│       └── reward_sweep.yaml          # Reward weight sweep
+│
+├── notebooks/                         # Jupyter notebooks (NEW)
+│   ├── explorer.py                    # Helper functions for interactive exploration
+│   └── explorer.ipynb                 # Interactive Jupyter explorer
+│
+├── src/                               # Main source code
+│   ├── __init__.py
+│   │
+│   ├── env/                           # Environment layer
+│   │   ├── __init__.py
+│   │   ├── mahjong_env.py             # Gymnasium multi-agent env
+│   │   ├── engine_bridge.py           # Abstract engine interface + Mock
+│   │   ├── mjx_bridge.py              # mjx engine bridge (TODOs remain)
+│   │   ├── reward_shaping.py          # 3-layer reward calculator
+│   │   ├── shanten.py                 # Auto-selecting shanten calculator
+│   │   ├── shanten_optimized.py       # Optimized Python shanten (memoization)
+│   │   ├── shanten_cython.pyx         # Cython shanten (100-200x faster)
+│   │   ├── belief_tracker.py          # Heuristic belief tracking
+│   │   └── opponent_model.py          # Opponent behavioral features
+│   │
+│   ├── models/                        # Neural network models
+│   │   ├── __init__.py
+│   │   ├── actor_critic.py            # CNN Actor-Critic (standalone)
+│   │   ├── transformer_model.py       # Transformer Actor-Critic
+│   │   ├── rllib_model.py             # RLlib wrapper (supports both archs)
+│   │   └── opponent_model.py          # Opponent embedder + fusion
+│   │
+│   ├── data_pipeline/                 # Data processing
+│   │   ├── __init__.py
+│   │   ├── mjai_parser.py             # MJAI JSONL parser (v6)
+│   │   ├── dataset.py                 # PyTorch Dataset/DataLoader
+│   │   ├── merge_chunks.py            # Chunk merger utility
+│   │   └── rank_filter.py             # Rank-based game filtering
+│   │
+│   ├── training/                      # Training orchestration
+│   │   ├── __init__.py
+│   │   ├── train_bc.py                # Behavioral Cloning trainer
+│   │   ├── train_rl.py                # PBT swarm trainer (full-featured)
+│   │   ├── curriculum.py              # Curriculum manager + callback
+│   │   └── league.py                  # League manager + callback
+│   │
+│   ├── evaluation/                    # Evaluation framework
+│   │   ├── __init__.py
+│   │   ├── metrics.py                 # Comprehensive metrics (5 categories)
+│   │   └── comparator.py              # Side-by-side model comparison (NEW)
+│   │
+│   ├── visualization/                 # Visualization suite (NEW)
+│   │   ├── __init__.py
+│   │   ├── common.py                  # Shared constants (tile names, colors)
+│   │   ├── tile_renderer.py           # Low-level tile drawing
+│   │   ├── board_renderer.py          # Full board rendering
+│   │   ├── policy_visualizer.py       # Policy overlay on board
+│   │   ├── belief_visualizer.py       # Defensive reasoning visualization
+│   │   ├── replay_animator.py         # Game replay as GIF/video
+│   │   └── attention_visualizer.py    # Transformer attention heatmaps
+│   │
+│   ├── llm_director/                  # LLM Strategic Director
+│   │   ├── __init__.py
+│   │   ├── director.py                # Main orchestrator
+│   │   ├── prompts.py                 # All prompt templates (4 modes)
+│   │   ├── state_serializer.py        # Game state → text
+│   │   ├── analyzer.py                # Mode 1: Post-game analysis
+│   │   ├── advisor.py                 # Mode 2: Real-time advice
+│   │   ├── explainer.py               # Mode 3: Decision explanation (NEW)
+│   │   └── cache.py                   # Semantic response cache
+│   │
+│   ├── tuning/                        # Hyperparameter tuning
+│   │   ├── __init__.py
+│   │   ├── objectives.py              # Objective functions (BC, RL, Mahjong)
+│   │   ├── sweep_manager.py           # Optuna + W&B sweep orchestration
+│   │   └── analysis.py                # Sweep result analysis
+│   │
+│   └── utils/                         # Utilities
+│       ├── __init__.py
+│       └── experiment_tracker.py      # W&B integration + local fallback
+│
+├── evaluation/                        # Top-level evaluation scripts
+│   ├── evaluate.py                    # Main evaluation runner (with LLM)
+│   ├── replay_viewer.py               # Game replay visualization
+│   └── inspect_checkpoint.py          # Checkpoint inspection utility
+│
+├── scripts/                           # Utility scripts
+│   ├── check_prerequisites.py         # Pre-build diagnostics
+│   ├── test_cython_build.py           # Cython extension smoke test
+│   ├── compare_backends.py            # Shanten backend comparison
+│   ├── inspect_mjx_obs.py             # mjx API discovery (v2)
+│   ├── test_mjx_bridge.py             # mjx bridge smoke test (v2)
+│   ├── start_ray_cluster.py           # Ray cluster management
+│   ├── slurm_submit.sh                # SLURM job script (HPC)
+│   ├── cloud_setup.sh                 # Cloud VM setup
+│   ├── monitor_cluster.py             # Cluster monitoring
+│   ├── run_sweep.py                   # Hyperparameter sweep runner
+│   ├── analyze_sweep.py               # Sweep result analyzer
+│   └── plot_training.py               # Standalone training curve plotter
+│
+├── tests/                             # Test suite
+│   ├── __init__.py
+│   ├── conftest.py                    # Shared pytest fixtures
+│   ├── run_all_tests.sh               # Master test runner
+│   ├── test_data_pipeline.py          # Parser, dataset, merger tests
+│   ├── test_environment.py            # Env + engine bridge tests
+│   ├── test_models.py                 # Neural network tests
+│   ├── test_integration.py            # End-to-end pipeline tests
+│   ├── test_shanten.py                # Shanten calculator tests
+│   ├── test_response_buffering.py     # Multi-player response tests
+│   ├── test_rank_filter.py            # Rank filter tests
+│   ├── test_evaluation_metrics.py     # Metrics tests
+│   ├── test_experiment_tracker.py     # W&B tracker tests
+│   ├── test_curriculum.py             # Curriculum tests
+│   ├── test_league.py                 # League tests
+│   ├── test_opponent_model.py         # Opponent modeling tests
+│   ├── test_belief_tracker.py         # Belief tracking tests
+│   ├── test_llm_director.py           # LLM director tests
+│   └── test_visualization.py          # Visualization tests
+│
+├── docs/                              # Documentation
+│   ├── distributed_training.md        # Distributed training guide
+│   └── mjx_integration.md             # mjx bridge integration guide
+│
+├── data/                              # Data (gitignored)
+│   ├── raw/                           # Raw MJAI JSONL logs
+│   └── processed/                     # Processed NumPy arrays
+│       ├── states.npy                 # (N, 34, 4, 32) float32
+│       ├── actions.npy                # (N,) int64
+│       └── masks.npy                  # (N, 46) int8
+│
+├── checkpoints/                       # Model checkpoints (gitignored)
+│   ├── bc_pretrained.pth              # Best BC model
+│   ├── rllib_pbt/                     # PBT swarm checkpoints
+│   └── league/                        # League historical checkpoints
+│
+├── evaluation_results/                # Evaluation outputs (gitignored)
+│   ├── evaluation_results.json
+│   ├── llm_reports.json
+│   └── llm_advice_log.json
+│
+├── logs/                              # Log files (gitignored)
+│   └── wandb_fallback/                # Local W&B fallback logs
+│
+└── plots/                             # Analysis plots (gitignored)
+    ├── parallel_coordinates.png
+    ├── importance.png
+    ├── convergence.png
+    └── distribution.png
+
+
+# =============================================================================
+# CURRENT STATUS
+# =============================================================================
+#
+# ✅ FULLY IMPLEMENTED:
+#   - Data pipeline (parser, merger, dataset, rank filter)
+#   - Environment (Gymnasium wrapper, mock engine, reward shaping)
+#   - Shanten calculator (pure Python, optimized, Cython)
+#   - Neural models (CNN, Transformer, RLlib wrapper)
+#   - Training (BC, PBT with RLlib)
+#   - Evaluation (comprehensive metrics, Tenhou PT, model comparator)
+#   - Curriculum learning
+#   - League training
+#   - Opponent modeling
+#   - Belief state tracking
+#   - LLM Strategic Director (3 modes: analyzer, advisor, explainer)
+#   - W&B experiment tracking
+#   - Hyperparameter tuning framework
+#   - Distributed training infrastructure
+#   - Visualization suite (board, policy, belief, attention, replay)
+#   - Interactive Jupyter explorer
+#   - Test suite
+#   - Makefile for convenience commands
+#
+# ❌ NOT YET IMPLEMENTED:
+#   - Full probabilistic belief tracking
+#   - Multi-objective Pareto optimization
+#
+# =============================================================================
+#
+# KEY DESIGN DECISIONS:
+#   - 32-channel state tensor (14 base + 4 response + 5 game + 3 red five + 6 belief)
+#   - 46-action discrete action space
+#   - 3-layer reward shaping (intermediate, hand outcome, placement)
+#   - Old RLlib API stack (TorchModelV2) for compatibility
+#   - Mock engine for plumbing tests, mjx for real training
+#   - LLM as advisor/explainer, not decision-maker
+#   - Visualization uses matplotlib (no external tile assets required)
+#
+# =============================================================================

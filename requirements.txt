@@ -1,0 +1,122 @@
+# =============================================================================
+# requirements.txt — Riichi_Mahjong_AI_Platform_Project
+#
+# Python: 3.10 or 3.11 (3.12 may work; Ray/Cython wheels are less mature)
+# Last verified: 2026-12-12
+#
+# INSTALLATION ORDER MATTERS:
+#   1) PyTorch (choose the right CUDA build — see below)
+#   2) pip install -r requirements.txt
+#   3) Optional: build Cython shanten extension
+#        python setup_cython.py build_ext --inplace
+#
+# PYTORCH IS DELIBERATELY NOT PINNED HERE.
+# The correct wheel depends on your platform/CUDA. Install first:
+#   CPU:        pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   CUDA 12.1:  pip install torch --index-url https://download.pytorch.org/whl/cu121
+#   CUDA 11.8:  pip install torch --index-url https://download.pytorch.org/whl/cu118
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Deep learning
+# -----------------------------------------------------------------------------
+# torch is installed separately (see above) — do NOT add it here
+torch>=2.2,<3.0
+
+# -----------------------------------------------------------------------------
+# Reinforcement learning
+#
+# UPPER BOUND IS INTENTIONAL. Our custom model subclasses TorchModelV2 (old API
+# stack). train_rl.py pins enable_rl_module_and_learner=False, which is
+# supported in the 2.x line but will eventually be removed. Do not upgrade past
+# this range without migrating src/models/rllib_model.py to RLModule + Learner.
+# -----------------------------------------------------------------------------
+ray[rllib,tune]>=2.9,<2.41
+gymnasium>=0.29,<1.1
+
+# RLlib pulls these, but pin explicitly for reproducibility
+pandas>=2.0,<3.0
+pyarrow>=14.0
+fsspec>=2023.6
+
+# -----------------------------------------------------------------------------
+# Numerics / data
+# -----------------------------------------------------------------------------
+numpy>=1.24,<2.0        # Ray 2.x + Cython extension are safest on NumPy 1.x
+scipy>=1.10,<2.0        # Statistical analysis in tuning/analysis.py
+tqdm>=4.66              # Progress bars in parser, evaluation
+
+# -----------------------------------------------------------------------------
+# Configuration
+# -----------------------------------------------------------------------------
+PyYAML>=6.0             # YAML config files (pbt, rewards, curriculum, etc.)
+
+# -----------------------------------------------------------------------------
+# Experiment tracking
+# -----------------------------------------------------------------------------
+wandb>=0.16,<0.20       # Weights & Biases integration
+tensorboard>=2.14       # Backup visualization
+
+# -----------------------------------------------------------------------------
+# Hyperparameter tuning
+# -----------------------------------------------------------------------------
+optuna>=3.4             # Bayesian optimization for sweeps
+
+# -----------------------------------------------------------------------------
+# Visualization
+# -----------------------------------------------------------------------------
+matplotlib>=3.7         # Board renderer, policy visualizer, sweep analysis
+Pillow>=10.0            # GIF generation for replay animator
+
+# -----------------------------------------------------------------------------
+# Native build toolchain (for src/env/shanten_cython.pyx)
+# -----------------------------------------------------------------------------
+Cython>=3.0             # Cython compiler
+setuptools>=68.0        # Build system
+wheel>=0.41             # Wheel packaging
+
+# -----------------------------------------------------------------------------
+# Typing backport
+# -----------------------------------------------------------------------------
+typing-extensions>=4.8  # Modern typing features
+
+# -----------------------------------------------------------------------------
+# LLM Director (optional — only needed if using LLM features)
+# -----------------------------------------------------------------------------
+# For local inference with Mistral Small 3.x:
+#   pip install vllm>=0.4
+#   (requires CUDA GPU with 12GB+ VRAM for 4-bit quantized 24B model)
+#
+# For API-based (Mistral/Together AI):
+#   pip install openai>=1.0
+#
+# Neither is required for the rest of the project. The LLM director falls back
+# to mock mode if neither is installed.
+#
+# These are listed in requirements-optional.txt, not here.
+
+# =============================================================================
+# MAHJONG ENGINES — NOT ON PyPI UNDER THESE NAMES
+# =============================================================================
+#
+# Earlier drafts of this project claimed `pip install mjx` and `pip install pymahjong`. 
+#
+# mjx (JAX riichi mahjong, sotetsuk):
+#   pip install "git+https://github.com/sotetsuk/mjx.git"
+#   # requires jax / jaxlib; see the repo for CUDA-matched JAX install
+#
+# pymahjong (C++ backend, Gymnasium bindings):
+#   Verify the actual distribution name / repository before installing.
+#   Install from source per its README.
+#
+# Until a real bridge is implemented in src/env/engine_bridge.py, the project
+# runs on MockEngineBridge. Mock runs validate plumbing ONLY — they do not
+# produce Mahjong strength measurements.
+# =============================================================================
+
+# =============================================================================
+# DEVELOPMENT / OPTIONAL DEPENDENCIES
+#   Install separately:
+#     pip install -r requirements-dev.txt       # Development tools
+#     pip install -r requirements-optional.txt  # Engines, LLM, Jupyter
+# =============================================================================

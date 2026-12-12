@@ -1,0 +1,80 @@
+# =============================================================================
+# requirements-optional.txt
+#
+# Optional dependencies for Mahjong engines, LLM inference, and advanced
+# visualization. These are NOT required for core training.
+#
+# Installation:
+#   pip install -r requirements.txt
+#   pip install -r requirements-optional.txt
+#
+# NOTE: Some packages below are heavy (vLLM, JAX) or require specific hardware
+# (CUDA GPUs). Install only what you need.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Mahjong engines (choose one or both)
+# -----------------------------------------------------------------------------
+# mjx: JAX-based Mahjong engine (GPU-accelerated, fastest for training)
+# NOTE: Not on PyPI — install from GitHub
+#   pip install "git+https://github.com/sotetsuk/mjx.git"
+# Requires JAX:
+jax>=0.4.0
+jaxlib>=0.4.0
+# For CUDA support, install JAX with CUDA:
+#   pip install "jax[cuda12]" -f https://storage.googleapis.com/jax-releases/jax_cuda_releases.html
+
+# pymahjong: Alternative C++-backed engine (easier to debug)
+# NOTE: Verify the actual package name before installing
+# pymahjong>=0.1.0
+
+# -----------------------------------------------------------------------------
+# LLM inference backends (for LLM Strategic Director)
+# -----------------------------------------------------------------------------
+# vLLM: Fast local inference (requires CUDA GPU with 12GB+ VRAM)
+# vllm>=0.4.0
+
+# OpenAI-compatible API client (for Mistral, Together AI, etc.)
+openai>=1.0.0
+
+# Transformers (for direct model loading, alternative to vLLM)
+# transformers>=4.38.0
+# accelerate>=0.27.0
+
+# -----------------------------------------------------------------------------
+# Advanced visualization
+# -----------------------------------------------------------------------------
+# ffmpeg-python: Video output for replay animator
+# Requires ffmpeg installed on system:
+#   Ubuntu/Debian: sudo apt-get install ffmpeg
+#   macOS: brew install ffmpeg
+#   Windows: download from https://ffmpeg.org/download.html
+ffmpeg-python>=0.2.0
+
+# Seaborn: Enhanced statistical visualizations (optional)
+seaborn>=0.13.0
+
+# Plotly: Interactive visualizations (optional)
+# plotly>=5.18.0
+
+# -----------------------------------------------------------------------------
+# Shanten calculators (for advanced action masking)
+# -----------------------------------------------------------------------------
+# mahjong-cpp: Fast C++ shanten calculator with Python bindings
+# NOTE: Requires manual build from source
+# mahjong-cpp>=0.1.0
+
+# -----------------------------------------------------------------------------
+# Distributed training (optional)
+# -----------------------------------------------------------------------------
+# psutil: System resource monitoring for distributed training
+psutil>=5.9.0
+
+# -----------------------------------------------------------------------------
+# Data augmentation / analysis (optional)
+# -----------------------------------------------------------------------------
+# scikit-learn: For advanced analysis and preprocessing
+# scikit-learn>=1.4.0
+
+# UMAP: Dimensionality reduction for visualization
+# umap-learn>=0.5.5
