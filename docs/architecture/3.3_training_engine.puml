@@ -1,0 +1,149 @@
+@startuml 3.3_training_engine
+' =============================================================================
+' C4 Level 3 — Component Diagram: Training Engine Container
+' =============================================================================
+' Shows how the Training Engine container is decomposed into components.
+' This is the heart of the project — where models are trained.
+' Render with: plantuml 3.3_training_engine.puml
+' =============================================================================
+
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam ArrowColor #555555
+
+title C4 Level 3 — Component Diagram: Training Engine Container
+caption src/training/ — Behavioral Cloning and Population-Based Training
+
+' =============================================================================
+' USERS
+' =============================================================================
+Person(researcher, "AI Researcher", "Configures and launches training runs")
+
+' =============================================================================
+' SYSTEM BOUNDARY: Training Engine Container
+' =============================================================================
+Container_Boundary(training_engine, "Training Engine Container", "Python / PyTorch / Ray RLlib", "Orchestrates BC pre-training and PBT swarm training with curriculum, league, and LLM support") {
+
+    ' --- Entry Points ---
+    Component(bc_cli, "BC Training CLI", "train_bc.py", "Entry point for Behavioral Cloning. Supervised pre-training from expert logs. Outputs bc_pretrained.pth.")
+    
+    Component(rl_cli, "RL Training CLI", "train_rl.py", "Entry point for PBT swarm training. Orchestrates all features: architecture, curriculum, league, opponent modeling, LLM analysis, distributed training.")
+    
+    ' --- BC Components ---
+    Component(bc_trainer, "BC Trainer Loop", "Python function", "Epoch loop with cross-entropy loss, gradient clipping, LR scheduling. Logs to W&B per batch and per epoch.")
+    
+    Component(bc_validator, "BC Validator", "Python function", "Runs validation set each epoch. Tracks best model by validation loss. Saves checkpoints.")
+    
+    ' --- RL Components ---
+    Component(pbt_orchestrator, "PBT Orchestrator", "Ray Tune Tuner", "Manages swarm of N trials. Coordinates scheduler, checkpoints, and result aggregation.")
+    
+    Component(pbt_scheduler, "PBT Scheduler", "PopulationBasedTraining", "Every K iterations: identifies top/bottom 25% of trials. Exploits (copies weights) and explores (mutates hyperparameters).")
+    
+    Component(ppo_trainer, "PPO Trainer", "Ray RLlib PPO", "Performs proximal policy optimization updates. Handles multi-policy training for league mode.")
+    
+    Component(policy_factory, "Policy Factory", "Python functions", "Builds policy configuration: single-policy for self-play, multi-policy for league. Maps agent_id → policy_id.")
+    
+    Component(model_config_builder, "Model Config Builder", "Python function", "Builds custom_model_config dict with architecture choice, opponent modeling, Transformer hyperparameters, pretrained weights path.")
+    
+    ' --- Callback Components ---
+    Component(curriculum_callback, "Curriculum Callback", "Ray Tune Callback", "Advances curriculum stage when criteria met. Logs curriculum/stage to results.")
+    
+    Component(league_callback, "League Callback", "Ray Tune Callback", "Updates league metrics per iteration. Checkpoints main agent periodically. Prunes historical opponents.")
+    
+    Component(llm_callback, "LLM Progress Callback", "Ray Tune Callback", "Every N iterations: asks LLM to analyze training progress. Logs commentary to results and W&B.")
+    
+    Component(wandb_callback, "W&B RLlib Callback", "LoggerCallback", "Streams per-trial metrics to W&B. One W&B run per trial in the swarm.")
+    
+    ' --- Supporting Components ---
+    Component(curriculum_mgr, "Curriculum Manager", "CurriculumManager class", "Tracks current stage, iterations, metrics. Decides when to advance based on fixed/threshold/combined criteria.")
+    
+    Component(league_mgr, "League Manager", "LeagueManager class", "Maintains main agent + exploiters + historical opponents. Samples opponents for matchmaking. Checkpoints and prunes.")
+    
+    Component(llm_director, "LLM Director", "StrategicDirector class", "Provides Mode 1 (post-game) analysis of training progress. Uses semantic cache for efficiency.")
+    
+    Component(tracker, "Experiment Tracker", "ExperimentTracker class", "Unified W&B + local fallback. Logs config, metrics, summaries, and artifacts.")
+    
+    Component(resource_manager, "Resource Manager", "Python functions", "Auto-detects local resources (CPUs, GPUs, memory). Applies cluster config overrides. Initializes Ray.")
+    
+    ' --- Internal relationships ---
+    Rel(bc_cli, bc_trainer, "Drives epoch loop", "per epoch")
+    Rel(bc_cli, bc_validator, "Runs validation", "per epoch")
+    Rel(bc_cli, tracker, "Logs to W&B", "config + metrics")
+    
+    Rel(rl_cli, pbt_orchestrator, "Creates and launches", "tune.Tuner")
+    Rel(rl_cli, curriculum_mgr, "Initializes if enabled", "from YAML")
+    Rel(rl_cli, league_mgr, "Initializes if enabled", "from YAML")
+    Rel(rl_cli, llm_director, "Initializes if enabled", "from YAML")
+    Rel(rl_cli, tracker, "Initializes W&B", "config + tags")
+    Rel(rl_cli, resource_manager, "Detects resources", "auto or cluster")
+    Rel(rl_cli, model_config_builder, "Builds model config", "per trial")
+    Rel(rl_cli, policy_factory, "Builds policies", "single or multi")
+    
+    Rel(pbt_orchestrator, pbt_scheduler, "Uses for", "exploitation/exploration")
+    Rel(pbt_orchestrator, ppo_trainer, "Runs PPO updates", "per iteration")
+    Rel(pbt_orchestrator, wandb_callback, "Registers", "per-trial logging")
+    
+    Rel(pbt_scheduler, curriculum_callback, "Invokes", "per iteration")
+    Rel(pbt_scheduler, league_callback, "Invokes", "per iteration")
+    Rel(pbt_scheduler, llm_callback, "Invokes", "per iteration")
+    
+    Rel(curriculum_callback, curriculum_mgr, "Queries and advances", "stage transitions")
+    Rel(league_callback, league_mgr, "Updates metrics and checkpoints", "per iteration")
+    Rel(llm_callback, llm_director, "Requests analysis", "every N iterations")
+    Rel(llm_callback, tracker, "Logs LLM events", "to W&B")
+    
+    Rel(tracker, wandb_callback, "Provides config", "for RLlib callback")
+}
+
+' =============================================================================
+' EXTERNAL CONTAINERS / SYSTEMS
+' =============================================================================
+Container(processed_data, "Processed Data Store", "File System / NumPy", "Training-ready tensors from Data Pipeline")
+Container(checkpoints, "Model Checkpoints", "File System / Cloud", "BC weights, PBT checkpoints, league history")
+Container(env_container, "Environment Container", "Python / Gymnasium", "MahjongMultiAgentEnv + engine bridges")
+Container(models_container, "Models Container", "Python / PyTorch", "CNN, Transformer, RLlib wrapper")
+Container(wandb, "Weights & Biases", "SaaS", "Experiment tracking and visualization")
+Container(ray_cluster, "Ray Cluster", "Distributed Compute", "Multi-node training infrastructure")
+
+' =============================================================================
+' EXTERNAL RELATIONSHIPS
+' =============================================================================
+Rel(researcher, bc_cli, "Runs BC training", "make train-bc")
+Rel(researcher, rl_cli, "Runs RL training", "make train-rl")
+
+Rel(bc_trainer, processed_data, "Loads batches", "via MahjongBCDataset")
+Rel(bc_trainer, models_container, "Trains MahjongActorCritic", "supervised")
+Rel(bc_trainer, checkpoints, "Saves bc_pretrained.pth", "best model")
+
+Rel(ppo_trainer, env_container, "Steps environments", "per rollout")
+Rel(ppo_trainer, models_container, "Updates MahjongRLlibModel", "PPO gradients")
+Rel(ppo_trainer, checkpoints, "Saves trial checkpoints", "periodically")
+
+Rel(league_mgr, checkpoints, "Reads/writes league history", "historical opponents")
+
+Rel(tracker, wandb, "Streams metrics and artifacts", "HTTPS")
+Rel(pbt_orchestrator, ray_cluster, "Distributes trials", "gRPC")
+
+' =============================================================================
+' LAYOUT HINTS
+' =============================================================================
+Lay_U(researcher, bc_cli)
+Lay_U(researcher, rl_cli)
+Lay_L(processed_data, training_engine)
+Lay_R(env_container, training_engine)
+Lay_R(models_container, training_engine)
+Lay_D(training_engine, checkpoints)
+Lay_D(training_engine, wandb)
+Lay_D(training_engine, ray_cluster)
+
+' =============================================================================
+' LEGEND
+' =============================================================================
+Lay_L(training_engine, legend)
+Container_Legend(legend)
+
+@enduml

@@ -1,0 +1,102 @@
+@startuml 3.1_data_pipeline
+' =============================================================================
+' C4 Level 3 — Component Diagram: Data Pipeline Container
+' =============================================================================
+' Shows how the Data Pipeline container is decomposed into components,
+' and how they interact with each other and with external containers.
+' Render with: plantuml 3.1_data_pipeline.puml
+' =============================================================================
+
+' --- Include C4-PlantUML library ---
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+' --- Skin configuration ---
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam ArrowColor #555555
+
+title C4 Level 3 — Component Diagram: Data Pipeline Container
+caption src/data_pipeline/ — From Raw MJAI Logs to Training-Ready Tensors
+
+' =============================================================================
+' USERS
+' =============================================================================
+Person(data_scientist, "Data Scientist", "Runs the parser to prepare training data")
+
+' =============================================================================
+' SYSTEM BOUNDARY: Data Pipeline Container
+' =============================================================================
+Container_Boundary(data_pipeline, "Data Pipeline Container", "Python / NumPy", "Parses MJAI logs, filters by rank, computes features, outputs training tensors") {
+
+    ' --- Entry Point ---
+    Component(parser_cli, "MJAI Parser CLI", "Python script", "Entry point invoked by user or Makefile. Orchestrates the parsing workflow.")
+    
+    ' --- Core Components ---
+    Component(rank_filter, "Rank Filter", "Python class", "Filters games by player rank. Supports 3 sources: in-log metadata, filename convention, external JSON. Default: 7-dan minimum.")
+    
+    Component(mjai_parser, "MJAI Log Parser", "Python class (state machine)", "Parses MJAI JSONL events one-by-one. Maintains game state. Handles multi-player response buffering. Generates (state, mask, action) tuples.")
+    
+    Component(shanten_calc, "Shanten Calculator", "Python / Cython", "Computes shanten numbers, ukeire counts, and legal melds. Auto-selects fastest backend: Cython (100-200×) > Optimized Python (20-30×) > Pure Python.")
+    
+    Component(belief_tracker, "Belief Tracker", "Python class", "Computes heuristic defensive reasoning features: genbutsu (100% safe), suji patterns, kabe walls, riichi wait danger. Outputs 6 channels (26-31) of state tensor.")
+    
+    Component(state_builder, "State Tensor Builder", "Python method", "Constructs the 34×4×32 state tensor from game state. Integrates hand, discards, melds, dora, riichi, response context, game context, red fives, and belief features.")
+    
+    Component(action_masker, "Action Mask Builder", "Python method", "Builds boolean mask of legal actions (46-dim). Uses shanten calculator to detect riichi/tsumo/ron/chi/pon/kan legality.")
+    
+    Component(chunk_writer, "Chunk Writer", "Python function", "Writes parsed samples to chunked NumPy files (states_chunk_N.npy, actions_chunk_N.npy, masks_chunk_N.npy). Memory-efficient for large datasets.")
+    
+    Component(merger_cli, "Chunk Merger CLI", "Python script", "Merges chunked outputs into final consolidated arrays (states.npy, actions.npy, masks.npy). Validates consistency.")
+    
+    Component(statistics, "Dataset Statistics", "Python function", "Computes action distribution, sample counts, and dataset quality metrics. Logs to console for user review.")
+    
+    ' --- Internal relationships ---
+    Rel(parser_cli, rank_filter, "Invokes", "checks rank before parsing")
+    Rel(parser_cli, mjai_parser, "Instantiates and drives", "event-by-event")
+    Rel(parser_cli, chunk_writer, "Calls periodically", "every 100k samples")
+    Rel(parser_cli, statistics, "Calls at end", "reports stats")
+    
+    Rel(mjai_parser, shanten_calc, "Uses for", "action masking + ukeire")
+    Rel(mjai_parser, belief_tracker, "Updates with", "discards, riichi, melds")
+    Rel(mjai_parser, state_builder, "Calls to build", "34×4×32 tensor")
+    Rel(mjai_parser, action_masker, "Calls to build", "46-dim mask")
+    
+    Rel(state_builder, belief_tracker, "Reads features from", "channels 26-31")
+    
+    Rel(merger_cli, chunk_writer, "Reads chunks from", "validates and merges")
+}
+
+' =============================================================================
+' EXTERNAL CONTAINERS / SYSTEMS
+' =============================================================================
+Container(raw_data, "Raw Data Store", "File System", "Raw MJAI JSONL logs from Tenhou (~100GB)")
+Container(processed_data, "Processed Data Store", "File System / NumPy", "Training-ready arrays: states.npy, actions.npy, masks.npy")
+Container(training_engine, "Training Engine Container", "Python / PyTorch / Ray", "Loads processed data for BC and PBT training")
+
+' =============================================================================
+' EXTERNAL RELATIONSHIPS
+' =============================================================================
+Rel(data_scientist, parser_cli, "Runs via CLI or Makefile", "python mjai_parser.py")
+Rel(parser_cli, raw_data, "Reads JSONL logs from", "line-by-line streaming")
+Rel(rank_filter, raw_data, "Extracts ranks from", "log/metadata/filename")
+Rel(chunk_writer, processed_data, "Writes chunked NumPy arrays", "memory-mapped")
+Rel(merger_cli, processed_data, "Reads and consolidates chunks", "final arrays")
+Rel(training_engine, processed_data, "Loads via MahjongBCDataset", "mmap for efficiency")
+
+' =============================================================================
+' LAYOUT HINTS
+' =============================================================================
+Lay_U(data_scientist, parser_cli)
+Lay_R(raw_data, data_pipeline)
+Lay_D(data_pipeline, processed_data)
+Lay_D(processed_data, training_engine)
+
+' =============================================================================
+' LEGEND
+' =============================================================================
+Lay_L(data_pipeline, legend)
+Container_Legend(legend)
+
+@enduml

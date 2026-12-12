@@ -1,0 +1,118 @@
+@startuml 3.2_evaluation
+' =============================================================================
+' C4 Level 3 — Component Diagram: Evaluation Container
+' =============================================================================
+' Shows how the Evaluation container is decomposed into components,
+' and how they interact with each other and with external containers.
+' Render with: plantuml 3.2_evaluation.puml
+' =============================================================================
+
+' --- Include C4-PlantUML library ---
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+' --- Skin configuration ---
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam ArrowColor #555555
+
+title C4 Level 3 — Component Diagram: Evaluation Container
+caption evaluation/ + src/evaluation/ — Metrics, Comparison, and LLM Analysis
+
+' =============================================================================
+' USERS
+' =============================================================================
+Person(researcher, "AI Researcher", "Evaluates trained models and analyzes performance")
+
+' =============================================================================
+' SYSTEM BOUNDARY: Evaluation Container
+' =============================================================================
+Container_Boundary(evaluation, "Evaluation Container", "Python", "Runs evaluation games, computes metrics, generates reports, and integrates LLM analysis") {
+
+    ' --- Entry Point ---
+    Component(eval_cli, "Evaluation CLI", "Python script", "Entry point. Parses args, instantiates runner, orchestrates evaluation loop. Supports --llm_analyze and --llm_advise modes.")
+    
+    Component(eval_runner, "Evaluation Runner", "Python class", "Orchestrates game loop. Manages main agent + opponents. Collects per-game and per-hand results. Integrates LLM advice during play.")
+    
+    ' --- Agent Components ---
+    Component(agent_factory, "Agent Factory", "Python classes", "Creates the appropriate agent type: RLlibAgent (trained checkpoint), BCAgent (supervised only), RandomAgent (baseline), or SharedPolicyProxy (self-play).")
+    
+    ' --- Metrics Components ---
+    Component(metrics_engine, "Metrics Engine", "EvaluationMetrics class", "Accumulates hand-level and game-level statistics across 5 categories: placement, offensive, defensive, efficiency, advanced.")
+    
+    Component(tenhou_pt_calc, "Tenhou PT Calculator", "Python function", "Computes official Tenhou ranking metric: uma_bonus + (score - 20000) / 1000. Used for rank estimation.")
+    
+    Component(rank_estimator, "Rank Estimator", "Python method", "Maps UMAPT to Tenhou rank tiers: 初心/雀傑/雀豪/雀聖/雀神 based on thresholds (0/5/10/15).")
+    
+    Component(model_comparator, "Model Comparator", "ModelComparator class", "Runs two models on identical states. Computes KL divergence, agreement rate, value estimate differences. Generates comparison plots.")
+    
+    ' --- LLM Integration Components ---
+    Component(llm_integration, "LLM Integration Layer", "Python code", "Bridges evaluation runner to LLM Director. Handles Mode 1 (post-game analysis) and Mode 2 (real-time advice) invocation.")
+    
+    Component(report_collector, "Report Collector", "Python list", "Accumulates LLM analysis reports and real-time advice logs across all games. Saves to JSON at end.")
+    
+    ' --- Output Components ---
+    Component(json_writer, "JSON Report Writer", "Python function", "Writes evaluation_results.json, llm_reports.json, and llm_advice_log.json with full metrics and caveats.")
+    
+    Component(console_printer, "Console Summary Printer", "Python method", "Formats and prints the 5-category metrics summary to console. Includes warnings for mock engine and missing hand data.")
+    
+    ' --- Internal relationships ---
+    Rel(eval_cli, eval_runner, "Instantiates and drives", "runs N games")
+    Rel(eval_cli, agent_factory, "Creates agents", "main + opponents")
+    Rel(eval_cli, llm_integration, "Initializes if --llm_*", "optional")
+    
+    Rel(eval_runner, agent_factory, "Gets agent actions", "per turn")
+    Rel(eval_runner, metrics_engine, "Records game/hand results", "after each game")
+    Rel(eval_runner, llm_integration, "Requests advice at strategic points", "when enabled")
+    Rel(eval_runner, report_collector, "Appends LLM reports", "per game")
+    
+    Rel(metrics_engine, tenhou_pt_calc, "Computes PT per game", "aggregates")
+    Rel(metrics_engine, rank_estimator, "Estimates final rank", "from UMAPT")
+    Rel(metrics_engine, console_printer, "Provides summary data", "formatted output")
+    
+    Rel(model_comparator, metrics_engine, "Uses metrics for comparison", "when comparing")
+    
+    Rel(llm_integration, report_collector, "Stores analysis results", "per game")
+    
+    Rel(eval_cli, json_writer, "Calls at end", "saves all outputs")
+    Rel(eval_cli, console_printer, "Calls at end", "prints summary")
+}
+
+' =============================================================================
+' EXTERNAL CONTAINERS / SYSTEMS
+' =============================================================================
+Container(checkpoints, "Model Checkpoints", "File System / Cloud", "Trained BC and RL model weights (.pth files)")
+Container(env_container, "Environment Container", "Python / Gymnasium", "MahjongMultiAgentEnv + engine bridges")
+Container(llm_director, "LLM Director Container", "Python", "StrategicDirector with 3 modes: analyzer, advisor, explainer")
+Container(wandb, "Weights & Biases", "SaaS", "Experiment tracking, artifact versioning, dashboard")
+Container(output_store, "Evaluation Results Store", "File System", "JSON reports, visualizations, LLM analyses")
+
+' =============================================================================
+' EXTERNAL RELATIONSHIPS
+' =============================================================================
+Rel(researcher, eval_cli, "Runs evaluation", "python evaluate.py")
+Rel(agent_factory, checkpoints, "Loads model weights", "Algorithm.from_checkpoint()")
+Rel(eval_runner, env_container, "Creates and steps env", "per game")
+Rel(llm_integration, llm_director, "Calls for analysis/advice", "Mode 1 and Mode 2")
+Rel(eval_cli, wandb, "Logs metrics and artifacts", "when enabled")
+Rel(json_writer, output_store, "Writes JSON reports", "evaluation_results.json, etc.")
+Rel(model_comparator, output_store, "Writes comparison plots", "PNG/SVG")
+
+' =============================================================================
+' LAYOUT HINTS
+' =============================================================================
+Lay_U(researcher, eval_cli)
+Lay_L(checkpoints, evaluation)
+Lay_R(env_container, evaluation)
+Lay_R(llm_director, evaluation)
+Lay_D(evaluation, output_store)
+Lay_D(evaluation, wandb)
+
+' =============================================================================
+' LEGEND
+' =============================================================================
+Lay_L(evaluation, legend)
+Container_Legend(legend)
+
+@enduml

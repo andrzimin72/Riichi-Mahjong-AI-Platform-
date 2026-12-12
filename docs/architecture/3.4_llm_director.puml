@@ -1,0 +1,125 @@
+@startuml 3.4_llm_director
+' =============================================================================
+' C4 Level 3 — Component Diagram: LLM Director Container
+' =============================================================================
+' Shows the 3-mode LLM Strategic Director architecture.
+' Render with: plantuml 3.4_llm_director.puml
+' =============================================================================
+
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam ArrowColor #555555
+
+title C4 Level 3 — Component Diagram: LLM Director Container
+caption src/llm_director/ — 3-Mode Strategic Analysis System
+
+' =============================================================================
+' USERS
+' =============================================================================
+Person(researcher, "AI Researcher", "Requests LLM analysis, advice, and explanations")
+
+' =============================================================================
+' SYSTEM BOUNDARY: LLM Director Container
+' =============================================================================
+Container_Boundary(llm_director, "LLM Director Container", "Python", "Provides 3 modes of LLM-powered strategic analysis for Mahjong AI") {
+
+    ' --- Orchestrator ---
+    Component(director, "Strategic Director", "StrategicDirector class", "Main orchestrator. Routes requests to appropriate mode. Manages LLM client lifecycle. Provides unified API.")
+    
+    ' --- Mode 1: Analyzer ---
+    Component(analyzer, "Game Analyzer", "GameAnalyzer class", "Mode 1: Post-game analysis. Generates 300-500 word strategic reports after each completed game. ~1-2s per call.")
+    
+    ' --- Mode 2: Advisor ---
+    Component(advisor, "Strategic Advisor", "StrategicAdvisor class", "Mode 2: Real-time advice. Called at strategic decision points (riichi, melds, defense). 100-500ms per call with caching.")
+    
+    Component(decision_filter, "Decision Filter", "is_strategic_decision()", "Determines if a decision point warrants LLM consultation. Filters out routine discards to minimize latency.")
+    
+    ' --- Mode 3: Explainer ---
+    Component(explainer, "Decision Explainer", "DecisionExplainer class", "Mode 3: Decision explanation. Explains WHY the AI chose a specific action. Used in Jupyter explorer for interactive debugging.")
+    
+    ' --- Supporting Components ---
+    Component(serializer, "State Serializer", "StateSerializer class", "Converts 34×4×32 state tensor + game context into human-readable MJAI notation text for LLM consumption.")
+    
+    Component(snapshot_builder, "State Snapshot Builder", "StateSnapshot class", "Captures complete game state at decision point. Extracts hand, discards, melds, dora, riichi, belief features, legal actions.")
+    
+    Component(cache, "Semantic Cache", "SemanticCache class", "Two-tier LRU cache with semantic similarity matching. Reduces LLM calls by ~70-90% for similar game states.")
+    
+    Component(prompt_builder, "Prompt Builder", "Python module", "Constructs message lists with system prompts, few-shot examples, and user queries for each mode.")
+    
+    Component(fallback_generator, "Fallback Generator", "Python methods", "Generates heuristic-based responses when LLM is unavailable or times out. Ensures system resilience.")
+    
+    ' --- LLM Clients ---
+    Component(mock_client, "Mock LLM Client", "MockLLMClient class", "Returns canned responses for testing. No GPU/API required. Used as default when no backend configured.")
+    
+    Component(vllm_client, "vLLM Client", "VLLMClient class", "Local GPU inference via vLLM. Fastest option (100-200ms). Requires CUDA GPU with 12GB+ VRAM. Loads Mistral Small 3.x (24B) AWQ 4-bit.")
+    
+    Component(api_client, "OpenAI-Compatible Client", "OpenAIClient class", "API-based inference (Mistral, Together AI, OpenRouter). 500-1000ms latency. ~$0.01-0.10 per call.")
+    
+    ' --- Internal relationships ---
+    Rel(director, analyzer, "Routes Mode 1 requests", "analyze_game()")
+    Rel(director, advisor, "Routes Mode 2 requests", "should_advise() + get_advice()")
+    Rel(director, explainer, "Routes Mode 3 requests", "explain_decision()")
+    
+    Rel(director, mock_client, "Uses as fallback", "when no backend")
+    Rel(director, vllm_client, "Uses for local inference", "when configured")
+    Rel(director, api_client, "Uses for API inference", "when configured")
+    
+    Rel(analyzer, prompt_builder, "Builds analyst prompt", "with game summary")
+    Rel(analyzer, fallback_generator, "Uses on LLM failure", "heuristic report")
+    
+    Rel(advisor, decision_filter, "Checks if consultation needed", "strategic decision?")
+    Rel(advisor, cache, "Checks for cached response", "exact + semantic match")
+    Rel(advisor, serializer, "Serializes state to text", "for LLM prompt")
+    Rel(advisor, prompt_builder, "Builds advisor prompt", "with few-shot examples")
+    Rel(advisor, fallback_generator, "Uses on timeout/failure", "heuristic advice")
+    Rel(advisor, cache, "Stores new responses", "after LLM call")
+    
+    Rel(explainer, snapshot_builder, "Builds state snapshot", "from state dict")
+    Rel(explainer, serializer, "Serializes state to text", "for LLM prompt")
+    Rel(explainer, prompt_builder, "Builds explainer prompt", "with alternatives")
+    Rel(explainer, fallback_generator, "Uses on LLM failure", "heuristic explanation")
+    
+    Rel(snapshot_builder, serializer, "Provides snapshot", "for serialization")
+}
+
+' =============================================================================
+' EXTERNAL CONTAINERS / SYSTEMS
+' =============================================================================
+Container(training_engine, "Training Engine", "Python / Ray RLlib", "Calls LLM Director for progress analysis during PBT training")
+Container(evaluation, "Evaluation Container", "Python", "Calls LLM Director for post-game analysis and real-time advice")
+Container(jupyter, "Jupyter Explorer", "Notebook", "Calls LLM Director for interactive decision explanation")
+Container(llm_backend, "LLM Backend", "vLLM / OpenAI API / Mock", "Provides actual LLM inference. Falls back to mock if unavailable.")
+
+' =============================================================================
+' EXTERNAL RELATIONSHIPS
+' =============================================================================
+Rel(researcher, director, "Uses via unified API", "analyze_game / get_advice / explain_decision")
+
+Rel(training_engine, director, "Requests progress analysis", "every N iterations (Mode 1)")
+Rel(evaluation, director, "Requests analysis and advice", "Mode 1 + Mode 2")
+Rel(jupyter, director, "Requests decision explanation", "Mode 3")
+
+Rel(mock_client, llm_backend, "No actual backend", "returns canned responses")
+Rel(vllm_client, llm_backend, "Local GPU inference", "Mistral Small 3.x")
+Rel(api_client, llm_backend, "Remote API calls", "Mistral/Together/OpenRouter")
+
+' =============================================================================
+' LAYOUT HINTS
+' =============================================================================
+Lay_U(researcher, director)
+Lay_L(training_engine, llm_director)
+Lay_L(evaluation, llm_director)
+Lay_L(jupyter, llm_director)
+Lay_R(llm_backend, llm_director)
+
+' =============================================================================
+' LEGEND
+' =============================================================================
+Lay_L(llm_director, legend)
+Container_Legend(legend)
+
+@enduml
