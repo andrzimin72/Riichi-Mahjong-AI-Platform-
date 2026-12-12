@@ -1,4 +1,4 @@
-## Mahjong RL System — C4 Architecture Documentation
+## Riichi Mahjong AI Platform - C4 Architecture Documentation
 
 This directory contains the complete C4 model documentation for the Mahjong RL project, following [Simon Brown's C4 methodology](https://c4model.com/).
 
@@ -32,7 +32,7 @@ This directory contains the complete C4 model documentation for the Mahjong RL p
 
 ### Viewing the Diagrams
 
-All diagrams use [Mermaid.js](https://mermaid.js.org/) syntax. View them via:
+All diagrams use PlantUML and [Mermaid.js](https://mermaid.js.org/) syntax. View them via:
 
 - **GitHub/GitLab**: Native Mermaid rendering in Markdown files
 - **VS Code**: Install the "Mermaid Preview" extension
