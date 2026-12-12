@@ -1,0 +1,228 @@
+@startuml 4.1_model_hierarchy
+' =============================================================================
+' C4 Level 4 — Code Diagram: Neural Model Architecture
+' =============================================================================
+' Shows the complete class hierarchy of the neural models in the project.
+' Render with: plantuml 4.1_model_hierarchy.puml
+' =============================================================================
+
+' --- Skin configuration ---
+skinparam backgroundColor #FEFEFE
+skinparam class {
+    BackgroundColor #F5F5F5
+    BorderColor #333333
+    ArrowColor #555555
+    HeaderBackgroundColor #E3F2FD
+    HeaderBorderColor #1565C0
+    StereotypeFontColor #1565C0
+    StereotypeFontSize 10
+}
+skinparam note {
+    BackgroundColor #FFFDE7
+    BorderColor #F9A825
+}
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+
+title C4 Level 4 — Neural Model Class Hierarchy
+caption src/models/ — CNN, Transformer, and RLlib Wrapper
+
+' =============================================================================
+' BASE CLASSES (External)
+' =============================================================================
+
+package "PyTorch" as pytorch #ECEFF1 {
+    class "nn.Module" as nn_Module <<external>> {
+        +forward(*args, **kwargs)
+        +parameters() Iterator
+        +state_dict() Dict
+        +load_state_dict(state_dict)
+        +to(device) Module
+        +eval() Module
+        +train(mode=True) Module
+        +zero_grad()
+    }
+}
+
+package "Ray RLlib" as rllib #E8F5E9 {
+    class "TorchModelV2" as TorchModelV2 <<external>> {
+        +forward(input_dict, state, seq_lens) Tuple
+        +value_function() Tensor
+        +get_initial_state() List
+        +metrics() Dict
+    }
+}
+
+' =============================================================================
+' STANDALONE CNN MODEL
+' =============================================================================
+
+class MahjongActorCritic <<CNN>> #E3F2FD {
+    -conv1 : Conv2d(32, 64, 3)
+    -conv2 : Conv2d(64, 128, 3)
+    -conv3 : Conv2d(128, 128, 3)
+    -bn1, bn2, bn3 : BatchNorm2d
+    -fc_shared : Sequential
+    -policy_head : Linear(512, 46)
+    -value_head : Linear(512, 1)
+    -opponent_embedder : OpponentEmbedder
+    -opponent_fusion : OpponentContextFusion
+    --
+    -num_actions : int = 46
+    -state_shape : Tuple = (34, 4, 32)
+    -enable_opponent_modeling : bool
+    --
+    +__init__(num_actions, state_shape, dropout_rate, enable_opponent_modeling, opponent_embed_dim, fusion_strategy)
+    +forward(obs : Dict) Tuple[Tensor, Tensor, Tensor]
+    +get_action(obs, deterministic=False) Tuple[int, Tensor]
+    +count_parameters() Dict[str, int]
+    -_initialize_weights()
+}
+
+note right of MahjongActorCritic
+  **CNN Actor-Critic**
+  ----
+  Conv2d backbone: 32 → 64 → 128 → 128 channels
+  Flatten → FC(512) → Policy/Value heads
+  ~2.3M parameters
+  Supports optional opponent modeling
+end note
+
+' =============================================================================
+' STANDALONE TRANSFORMER MODEL
+' =============================================================================
+
+class MahjongTransformerModel <<Transformer>> #FCE4EC {
+    -tile_embedding : TileEmbedding
+    -transformer_encoder : TransformerEncoder
+    -pool : ChannelAwarePool
+    -policy_head : Sequential
+    -value_head : Sequential
+    -opponent_embedder : OpponentEmbedder
+    -opponent_fusion : OpponentContextFusion
+    --
+    -d_model : int = 256
+    -nhead : int = 8
+    -num_layers : int = 4
+    -dim_feedforward : int = 1024
+    --
+    +__init__(num_actions, state_shape, d_model, nhead, num_layers, dim_feedforward, dropout, enable_opponent_modeling, opponent_embed_dim, fusion_strategy)
+    +forward(obs : Dict) Tuple[Tensor, Tensor, Tensor]
+    +get_action(obs, deterministic=False) Tuple[int, Tensor]
+    +count_parameters() Dict[str, int]
+    -_initialize_weights()
+}
+
+note left of MahjongTransformerModel
+  **Transformer Actor-Critic**
+  ----
+  136 tokens (34 tiles × 4 copies)
+  + Type/Copy embeddings
+  + N TransformerEncoder layers
+  + Channel-aware pooling
+  ~3-5M parameters
+  ~5-10× slower than CNN
+end note
+
+' =============================================================================
+' TRANSFORMER SUBCOMPONENTS
+' =============================================================================
+
+class TileEmbedding <<embeds tiles>> #F3E5F5 {
+    -type_embed : Embedding(34, d_model)
+    -copy_embed : Embedding(4, d_model)
+    -channel_proj : Linear(32, d_model)
+    -norm : LayerNorm
+    -dropout : Dropout
+    -null_token : Parameter
+    --
+    +forward(state : Tensor[B, 34, 4, 32]) Tensor[B, 136, d_model]
+}
+
+class ChannelAwarePool <<pools channels>> #F3E5F5 {
+    -group_projs : ModuleList[8]
+    -combine : Sequential
+    --
+    +forward(tokens : Tensor, state : Tensor) Tensor[B, d_model]
+}
+
+note bottom of ChannelAwarePool
+  Pools tokens by semantic channel group:
+  hand, discards, melds, dora, riichi,
+  response, game_ctx, red_fives, belief
+end note
+
+' =============================================================================
+' OPPONENT MODELING
+' =============================================================================
+
+class OpponentEmbedder <<opponent features>> #E8F5E9 {
+    -net : Sequential
+    --
+    +__init__(input_dim=16, output_dim=32, hidden_dim=64)
+    +forward(features : Tensor[B, 3, 16]) Tensor[B, 3, 32]
+}
+
+class OpponentContextFusion <<fuses context>> #E8F5E9 {
+    -strategy : str
+    --
+    +__init__(strategy : str)
+    +forward(main_features, opponent_embeddings) Tensor
+}
+
+note right of OpponentContextFusion
+  Strategies:
+  - concat: flatten + concat
+  - mean_pool: average across opponents
+  - max_pool: max across opponents
+end note
+
+' =============================================================================
+' RLLIB WRAPPER
+' =============================================================================
+
+class MahjongRLlibModel <<RLlib wrapper>> #FFF3E0 {
+    -model_type : str
+    -state_shape : Tuple
+    -pretrained_weights_path : str
+    -enable_opponent_modeling : bool
+    -backbone : Module
+    --
+    +__init__(obs_space, action_space, num_outputs, model_config, name)
+    +forward(input_dict, state, seq_lens) Tuple[Tensor, List]
+    +value_function() Tensor
+    -_load_pretrained_weights(path)
+}
+
+note bottom of MahjongRLlibModel
+  **Dispatches to CNN or Transformer**
+  based on model_config["model_type"]
+  Provides TorchModelV2 interface for RLlib
+end note
+
+' =============================================================================
+' RELATIONSHIPS
+' =============================================================================
+
+' Inheritance
+nn_Module <|-- MahjongActorCritic
+nn_Module <|-- MahjongTransformerModel
+nn_Module <|-- MahjongRLlibModel
+TorchModelV2 <|-- MahjongRLlibModel
+nn_Module <|-- TileEmbedding
+nn_Module <|-- ChannelAwarePool
+nn_Module <|-- OpponentEmbedder
+nn_Module <|-- OpponentContextFusion
+
+' Composition
+MahjongTransformerModel *-- TileEmbedding : embeds tiles
+MahjongTransformerModel *-- ChannelAwarePool : pools channels
+MahjongActorCritic *-- "0..1" OpponentEmbedder : optional
+MahjongActorCritic *-- "0..1" OpponentContextFusion : optional
+MahjongTransformerModel *-- "0..1" OpponentEmbedder : optional
+MahjongTransformerModel *-- "0..1" OpponentContextFusion : optional
+MahjongRLlibModel *-- "1" MahjongActorCritic : when model_type=cnn
+MahjongRLlibModel *-- "1" MahjongTransformerModel : when model_type=transformer
+
+@enduml

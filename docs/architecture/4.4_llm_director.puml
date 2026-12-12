@@ -1,0 +1,346 @@
+@startuml 4.4_llm_director
+' =============================================================================
+' C4 Level 4 — Code Diagram: LLM Strategic Director Architecture
+' =============================================================================
+' Detailed view of the LLM Director's internal structure (3 modes).
+' Render with: plantuml 4.4_llm_director.puml
+' =============================================================================
+
+skinparam backgroundColor #FEFEFE
+skinparam class {
+    BackgroundColor #F5F5F5
+    BorderColor #333333
+    ArrowColor #555555
+    HeaderBackgroundColor #E3F2FD
+    HeaderBorderColor #1565C0
+    StereotypeFontColor #1565C0
+    StereotypeFontSize 10
+}
+skinparam note {
+    BackgroundColor #FFFDE7
+    BorderColor #F9A825
+}
+skinparam package {
+    BackgroundColor #FAFAFA
+    BorderColor #9E9E9E
+}
+skinparam defaultFontName Arial
+skinparam shadowing false
+
+title C4 Level 4 — LLM Strategic Director Component Architecture
+caption src/llm_director/ — 3 Modes: Analyzer, Advisor, Explainer
+
+' =============================================================================
+' MAIN ORCHESTRATOR
+' =============================================================================
+
+package "Orchestration" as orchestration #E3F2FD {
+    class StrategicDirector <<orchestrator>> #E3F2FD {
+        -analyzer : GameAnalyzer
+        -advisor : StrategicAdvisor
+        -config : Dict
+        --
+        +__init__(analyzer, advisor, config)
+        +from_config(config_path) StrategicDirector$
+        -_mock_mode() StrategicDirector$
+        +analyze_game(game_result, metrics, key_hands) Optional~str~
+        +should_advise(action_mask, state_dict) bool
+        +get_advice(snapshot) Optional~Dict~
+        +get_stats() Dict
+    }
+    
+    note bottom of StrategicDirector
+      **Entry point for all LLM interactions**
+      ----
+      - Mode 1: Post-game analysis
+      - Mode 2: Real-time advice
+      - Mode 3: Decision explanation
+      Falls back to mock mode if LLM unavailable
+    end note
+}
+
+' =============================================================================
+' MODE 1: ANALYZER
+' =============================================================================
+
+package "Mode 1 — Post-Game Analysis" as mode1 #E8F5E9 {
+    class GameAnalyzer <<Mode 1>> #E8F5E9 {
+        -llm_client : LLMClient
+        -max_tokens : int = 1000
+        -temperature : float = 0.5
+        --
+        +__init__(llm_client, max_tokens, temperature)
+        +analyze_game(game_result, metrics, key_hands) str
+        -_format_key_hands(key_hands) str
+        -_fallback_analysis(game_result, metrics) str
+    }
+    
+    note right of GameAnalyzer
+      Called after each completed game
+      Generates 300-500 word strategic report
+      ~1-2 seconds per call
+    end note
+}
+
+' =============================================================================
+' MODE 2: ADVISOR
+' =============================================================================
+
+package "Mode 2 — Real-Time Advice" as mode2 #FFF3E0 {
+    class StrategicAdvisor <<Mode 2>> #FFF3E0 {
+        -llm_client : LLMClient
+        -cache : SemanticCache
+        -serializer : StateSerializer
+        -include_few_shot : bool
+        -timeout_seconds : float = 2.0
+        --
+        -total_queries : int
+        -cache_hits : int
+        -llm_calls : int
+        -timeouts : int
+        -errors : int
+        --
+        +__init__(llm_client, cache, serializer, enable_cache, include_few_shot, timeout_seconds)
+        +should_consult(action_mask, state_dict) bool
+        +get_advice(snapshot) Optional~Dict~
+        -_call_llm_with_timeout(messages) Optional~str~
+        -_parse_response(response_text) Optional~Dict~
+        -_fallback_advice(snapshot) Dict
+        +get_stats() Dict
+    }
+    
+    note left of StrategicAdvisor
+      Called at strategic decision points:
+      - Riichi decisions
+      - Meld calls (chi/pon/kan)
+      - Defensive choices vs riichi
+      - Late-game / high-honba situations
+      100-500ms per call (with caching)
+    end note
+}
+
+' =============================================================================
+' MODE 3: EXPLAINER
+' =============================================================================
+
+package "Mode 3 — Decision Explanation" as mode3 #FCE4EC {
+    class DecisionExplainer <<Mode 3>> #FCE4EC {
+        -llm_client : LLMClient
+        -max_tokens : int = 500
+        -temperature : float = 0.3
+        -serializer : StateSerializer
+        --
+        +__init__(llm_client, max_tokens, temperature)
+        +explain_decision(state_dict, chosen_action, probabilities, action_mask) str
+        -_dict_to_tensor(state_dict) Any
+        -_action_to_name(action) str
+        -_format_alternatives(alternatives) str
+        -_fallback_explanation(chosen_action, alternatives) str
+    }
+    
+    note right of DecisionExplainer
+      Explains WHY the AI chose a specific action
+      Used in Jupyter explorer for interactive debugging
+      Educational output for human observers
+    end note
+}
+
+' =============================================================================
+' STATE SERIALIZATION
+' =============================================================================
+
+package "State Serialization" as serialization #F3E5F5 {
+    class StateSerializer <<serializes>> #F3E5F5 {
+        -include_reasoning_hints : bool
+        --
+        +__init__(include_reasoning_hints=True)
+        +serialize(snapshot : StateSnapshot) str
+        -_generate_hints(snapshot) List~str~
+    }
+    
+    class StateSnapshot <<data class>> #F3E5F5 {
+        +hand : List~int~
+        +discards : List~List~int~~
+        +melds : List~List~List~int~~~
+        +dora_indicators : List~int~
+        +riichi_players : List~bool~
+        +honba : int
+        +kyotaku : int
+        +wall_remaining : int
+        +bakaze : int
+        +agent_seat : int
+        +shanten : int
+        +ukeire : int
+        +has_red_five : List~bool~
+        +safe_tiles : List~int~
+        +dangerous_tiles : List~int~
+        +last_discard : Optional~int~
+        +last_discard_seat : Optional~int~
+        +is_response_phase : bool
+        +legal_actions : Optional~List~int~~
+        --
+        +from_observation(obs, extra_info) StateSnapshot$
+    }
+    
+    note bottom of StateSnapshot
+      Captures complete game state at decision point
+      Built from 34×4×32 tensor + extra_info dict
+      Serialized to human-readable MJAI notation
+    end note
+}
+
+' =============================================================================
+' SEMANTIC CACHE
+' =============================================================================
+
+package "Caching Layer" as caching #E0F7FA {
+    class SemanticCache <<LRU + similarity>> #E0F7FA {
+        -cache : OrderedDict~str, CacheEntry~
+        -max_size : int = 10000
+        -similarity_threshold : float = 0.85
+        -ttl_seconds : Optional~float~
+        -hits : int
+        -misses : int
+        --
+        +__init__(max_size, similarity_threshold, ttl_seconds)
+        +get(state_dict) Optional~Dict~
+        +put(state_dict, response) None
+        -_compute_signature(state_dict) Dict
+        -_compute_hash(signature) str
+        -_compute_similarity(sig1, sig2) float
+        -_jaccard_similarity(a, b) float
+        -_is_valid(entry) bool
+        +stats() Dict
+        +clear() None
+    }
+    
+    class CacheEntry <<data class>> #E0F7FA {
+        +state_hash : str
+        +state_signature : Dict
+        +response : Dict
+        +timestamp : float
+        +hit_count : int
+    }
+    
+    SemanticCache *-- CacheEntry : stores
+    
+    note right of SemanticCache
+      **Two-tier lookup:**
+      1. Exact hash match (O(1))
+      2. Semantic similarity (Jaccard)
+      
+      **Signature features:**
+      - shanten, riichi status, honba
+      - wall_remaining (binned)
+      - safe/dangerous tile sets
+      
+      LRU eviction when full
+    end note
+}
+
+' =============================================================================
+' LLM CLIENTS
+' =============================================================================
+
+package "LLM Backends" as backends #FFEBEE {
+    interface LLMClient <<interface>> #FFCDD2 {
+        +generate(messages, timeout, max_tokens, temperature) str
+    }
+    
+    class MockLLMClient <<testing>> #FFCDD2 {
+        +__call__(messages) str
+    }
+    
+    class VLLMClient <<local GPU>> #FFCDD2 {
+        -llm : vllm.LLM
+        -sampling_params : SamplingParams
+        --
+        +generate(messages, timeout, max_tokens, temperature) str
+        -_format_chat(messages) str
+    }
+    
+    class OpenAIClient <<API>> #FFCDD2 {
+        -client : openai.OpenAI
+        -model : str
+        --
+        +generate(messages, timeout, max_tokens, temperature) str
+    }
+    
+    LLMClient <|.. MockLLMClient
+    LLMClient <|.. VLLMClient
+    LLMClient <|.. OpenAIClient
+    
+    note bottom of VLLMClient
+      **Local inference**
+      Requires: CUDA GPU, 12GB+ VRAM
+      Model: Mistral Small 3.x (24B) AWQ 4-bit
+      Latency: 100-200ms per call
+    end note
+    
+    note right of OpenAIClient
+      **API-based inference**
+      Providers: Mistral, Together AI, OpenRouter
+      Latency: 500-1000ms per call
+      Cost: ~$0.01-0.10 per call
+    end note
+}
+
+' =============================================================================
+' PROMPT TEMPLATES
+' =============================================================================
+
+package "Prompt Engineering" as prompts #FFF9C4 {
+    class PromptTemplates <<module>> #FFF9C4 {
+        +ANALYST_SYSTEM_PROMPT : str
+        +ADVISOR_SYSTEM_PROMPT : str
+        +CRITIQUE_SYSTEM_PROMPT : str
+        +EXPLAINER_SYSTEM_PROMPT : str
+        +ANALYZE_GAME_TEMPLATE : str
+        +ADVISE_TEMPLATE : str
+        +CRITIQUE_DECISION_TEMPLATE : str
+        +EXPLAIN_DECISION_TEMPLATE : str
+        +ADVISOR_FEW_SHOT_EXAMPLES : List
+        +EXPLAINER_FEW_SHOT_EXAMPLES : List
+        --
+        +build_advisor_prompt(state_text, include_few_shot) List~Dict~
+        +build_analyst_prompt(...) List~Dict~
+        +build_critique_prompt(...) List~Dict~
+        +build_explainer_prompt(...) List~Dict~
+    }
+    
+    note bottom of PromptTemplates
+      **Few-shot examples included**
+      for advisor and explainer modes
+      to improve output quality
+    end note
+}
+
+' =============================================================================
+' RELATIONSHIPS
+' =============================================================================
+
+' Composition
+StrategicDirector *-- GameAnalyzer : "Mode 1"
+StrategicDirector *-- StrategicAdvisor : "Mode 2"
+StrategicDirector o-- DecisionExplainer : "Mode 3 (standalone)"
+
+StrategicAdvisor *-- SemanticCache : "caches responses"
+StrategicAdvisor *-- StateSerializer : "serializes state"
+DecisionExplainer *-- StateSerializer : "serializes state"
+
+SemanticCache *-- "0..*" CacheEntry : "stores entries"
+
+' Dependencies
+GameAnalyzer ..> PromptTemplates : "uses"
+StrategicAdvisor ..> PromptTemplates : "uses"
+DecisionExplainer ..> PromptTemplates : "uses"
+
+' LLM client usage
+StrategicAdvisor ..> LLMClient : "queries"
+GameAnalyzer ..> LLMClient : "queries"
+DecisionExplainer ..> LLMClient : "queries"
+
+' State snapshot flow
+StateSnapshot --> StateSerializer : "serialized by"
+
+@enduml

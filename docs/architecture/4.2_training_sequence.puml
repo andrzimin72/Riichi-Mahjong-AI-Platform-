@@ -1,0 +1,176 @@
+@startuml 4.2_training_sequence
+' =============================================================================
+' C4 Level 4 — Code Diagram: Training Pipeline Sequence
+' =============================================================================
+' Shows the runtime interactions during a single PBT training iteration.
+' Render with: plantuml 4.2_training_sequence.puml
+' =============================================================================
+
+skinparam backgroundColor #FEFEFE
+skinparam sequence {
+    ArrowColor #555555
+    LifeLineBorderColor #333333
+    LifeLineBackgroundColor #F5F5F5
+    ParticipantBackgroundColor #E3F2FD
+    ParticipantBorderColor #1565C0
+    ActorBackgroundColor #E8F5E9
+    ActorBorderColor #2E7D32
+    BoxBackgroundColor #FFF8E1
+    BoxBorderColor #F9A825
+}
+skinparam note {
+    BackgroundColor #FFFDE7
+    BorderColor #F9A825
+}
+skinparam defaultFontName Arial
+
+title C4 Level 4 — PBT Training Iteration Sequence
+caption src/training/train_rl.py — Single iteration of Population-Based Training
+
+actor "Researcher" as User #E8F5E9
+participant "train_rl.py\n(CLI)" as CLI #E3F2FD
+participant "Ray Cluster" as Ray #E3F2FD
+participant "PBT Scheduler" as PBT #E3F2FD
+participant "PBT Trial" as Trial #E3F2FD
+participant "MahjongMultiAgentEnv" as Env #FFF3E0
+participant "EngineBridge\n(mjx/mock)" as Bridge #FFF3E0
+participant "RewardCalculator" as Reward #FFF3E0
+participant "MahjongRLlibModel" as Model #FCE4EC
+participant "Weights & Biases" as WnB #F3E5F5
+participant "LeagueManager" as League #E8F5E9
+participant "StrategicDirector\n(LLM)" as LLM #FCE4EC
+
+== Setup Phase ==
+
+User -> CLI : python train_rl.py --engine mjx
+activate CLI
+
+CLI -> Ray : ray.init()
+CLI -> WnB : wandb.init(project, tags, config)
+CLI -> League : LeagueManager(config)
+CLI -> LLM : StrategicDirector.from_config()
+CLI -> Ray : tune.Tuner("PPO", param_space, scheduler)
+activate Ray
+
+Ray -> PBT : PopulationBasedTraining scheduler
+Ray -> Trial : Launch N trials in parallel
+activate Trial
+
+== Training Loop (per iteration) ==
+
+loop Each Training Iteration
+
+    == Episode Rollout ==
+    
+    Trial -> Env : reset(seed)
+    activate Env
+    Env -> Bridge : create_engine_bridge("mjx")
+    activate Bridge
+    Bridge --> Env : MjxEngineBridge instance
+    Env -> Bridge : reset()
+    Bridge --> Env : initial observation (34×4×32)
+    
+    loop Each Episode Step (until done)
+        
+        Env -> Model : forward(obs)
+        activate Model
+        Model --> Env : (logits, value, probs)
+        deactivate Model
+        
+        Env -> Env : sample action from probs
+        
+        Env -> Reward : calculate_intermediate_reward(agent_id, action, state_info)
+        activate Reward
+        Reward --> Env : intermediate reward (shanten/ukeire delta)
+        deactivate Reward
+        
+        Env -> Bridge : step(agent_id, action)
+        Bridge --> Env : (next_obs, done, info)
+        
+        opt Hand ended (hora/ryukyoku)
+            Env -> Reward : calculate_hand_outcome_reward(agent_id, hand_result)
+            activate Reward
+            Reward --> Env : hand reward (win/deal-in/exhaustive)
+            deactivate Reward
+        end
+        
+        opt Game ended
+            Env -> Reward : calculate_final_placement_reward(agent_id, ranks)
+            activate Reward
+            Reward --> Env : placement reward (+20/+10/-10/-20 uma)
+            deactivate Reward
+        end
+        
+        Env --> Trial : (obs, action, reward, next_obs, done)
+    end
+    
+    deactivate Bridge
+    deactivate Env
+    
+    == Policy Update ==
+    
+    Trial -> Trial : PPO update (compute loss, backprop, optimizer.step)
+    
+    Trial -> WnB : log metrics (reward, loss, lr, etc.)
+    activate WnB
+    WnB --> Trial : ack
+    deactivate WnB
+    
+    == Optional Features ==
+    
+    opt Curriculum Enabled
+        Trial -> Env : update curriculum stage
+        note right: Stage advances when\ntransition criteria met
+    end
+    
+    opt League Enabled
+        Trial -> League : update_policy_metrics(policy_id, win_rate, games_played)
+        activate League
+        League -> League : should_advance()?
+        opt Stage advances
+            League -> League : checkpoint_policy(main_agent, path, metrics)
+            League -> League : prune(max_historical=50)
+        end
+        League --> Trial : ack
+        deactivate League
+    end
+    
+    opt LLM Analysis Enabled (every N iterations)
+        Trial -> LLM : analyze_game(game_result, metrics)
+        activate LLM
+        LLM --> Trial : strategic commentary (text)
+        deactivate LLM
+        Trial -> WnB : log llm/analysis
+    end
+    
+    == PBT Exploit/Explore ==
+    
+    PBT -> Trial : perturbation_interval reached?
+    opt Exploit (bottom 25% of trials)
+        PBT -> Trial : copy weights from top performer
+        PBT -> Trial : mutate hyperparameters (lr, entropy, etc.)
+    end
+    
+end
+
+== Teardown ==
+
+deactivate Trial
+Ray --> CLI : results (best trial, checkpoints)
+deactivate Ray
+
+CLI -> WnB : log final summary + artifacts
+CLI -> CLI : save best checkpoint to disk
+CLI --> User : Training complete
+
+deactivate CLI
+
+note over User, LLM
+  **Key metrics tracked:**
+  - episode_reward_mean (PBT objective)
+  - league/main_win_rate
+  - curriculum/stage
+  - llm/analysis_performed
+end note
+
+@enduml

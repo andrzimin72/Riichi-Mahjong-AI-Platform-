@@ -1,0 +1,329 @@
+@startuml 4.5_data_pipeline
+' =============================================================================
+' C4 Level 4 — Code Diagram: Data Pipeline Architecture
+' =============================================================================
+' Detailed view of how data flows from raw MJAI logs to training-ready tensors.
+' Render with: plantuml 4.5_data_pipeline.puml
+' =============================================================================
+
+skinparam backgroundColor #FEFEFE
+skinparam class {
+    BackgroundColor #F5F5F5
+    BorderColor #333333
+    ArrowColor #555555
+    HeaderBackgroundColor #E3F2FD
+    HeaderBorderColor #1565C0
+    StereotypeFontColor #1565C0
+    StereotypeFontSize 10
+}
+skinparam note {
+    BackgroundColor #FFFDE7
+    BorderColor #F9A825
+}
+skinparam package {
+    BackgroundColor #FAFAFA
+    BorderColor #9E9E9E
+}
+skinparam defaultFontName Arial
+skinparam shadowing false
+
+title C4 Level 4 — Data Pipeline Component Architecture
+caption src/data_pipeline/ — From Raw Logs to Training Tensors
+
+' =============================================================================
+' PARSER
+' =============================================================================
+
+package "Parsing Layer" as parsing #E3F2FD {
+    class MJAILogParser <<state machine>> #E3F2FD {
+        -state : GameState
+        -shanten_calc : ShantenCalculator
+        -parse_errors : int
+        -events_processed : int
+        -samples_yielded : int
+        -response_samples_generated : int
+        --
+        +__init__()
+        +reset()
+        +process_event(event) List~Tuple~
+        -_handle_start_kyoku(event)
+        -_handle_tsumo(event)
+        -_handle_dahai(event)
+        -_handle_meld(event)
+        -_handle_reach(event)
+        -_handle_dora(event)
+        -_handle_round_end(event)
+        -_flush_pending_responses_as_passes() List
+        -_check_pending_discard_resolution(event) Optional~Tuple~
+        -_resolve_pending_response(event) List
+        -_event_to_action(event) int
+    }
+    
+    class GameState <<state container>> #E3F2FD {
+        +hands : List~List~int~~
+        +rivers : List~List~int~~
+        +melds : List~List~List~int~~~
+        +dora_indicators : List~int~
+        +riichi : List~bool~
+        +furiten_tiles : List~Set~int~~
+        +red_fives_held : List~List~bool~~
+        +oya, bakaze, honba, kyotaku : int
+        +wall_remaining : int
+        +belief_tracker : BeliefTracker
+        +pending_actor : int
+        +pending_phase : str
+        +pending_responses : Dict~int, PendingResponse~
+        +pending_last_discard : int
+        +pending_last_discard_actor : int
+        +response_resolution_order : List~int~
+        --
+        +reset()
+        +add_tile_to_hand(player, tile_id, tile_str)
+        +remove_tile_from_hand(player, tile_id, tile_str)
+        +build_state_tensor(actor, is_response_phase, last_discard, discarder) ndarray[34, 4, 32]
+        +build_action_mask(actor, phase, shanten_calc) Tuple
+    }
+    
+    class PendingResponse <<buffered response>> #E3F2FD {
+        +actor : int
+        +state_tensor : ndarray
+        +action_mask : ndarray
+        +response_priority : int
+        +has_ron : bool
+        +has_pon : bool
+        +has_chi : bool
+    }
+    
+    MJAILogParser *-- GameState : "maintains"
+    MJAILogParser *-- ShantenCalculator : "uses for masking"
+    GameState *-- "0..*" PendingResponse : "buffers"
+    
+    note bottom of MJAILogParser
+      **State machine parser**
+      Processes MJAI JSONL events one-by-one
+      Handles multi-player response buffering
+      Generates (state, mask, action) tuples
+    end note
+    
+    note right of GameState
+      **32-channel state tensor:**
+      Ch 0-3: Hand tiles
+      Ch 4-7: Visible discards
+      Ch 8-11: Exposed melds
+      Ch 12: Dora indicators
+      Ch 13: Riichi status
+      Ch 14-17: Response context
+      Ch 18-22: Game context
+      Ch 23-25: Red fives
+      Ch 26-31: Belief features
+    end note
+}
+
+' =============================================================================
+' RANK FILTER
+' =============================================================================
+
+package "Rank Filtering" as filtering #E8F5E9 {
+    class RankFilter <<filters games>> #E8F5E9 {
+        -config : RankConfig
+        -external_metadata : Dict
+        -stats : Dict
+        --
+        +__init__(config)
+        +extract_metadata(log_path) GameMetadata
+        +should_include(metadata) bool
+        +filter_files(log_paths) List~Path~
+        +get_stats() Dict
+        +print_stats()
+        -_load_external_metadata(path)
+        -_extract_ranks_from_log(log_path) Optional~List~int~~
+        -_extract_ranks_from_filename(filename) Optional~List~int~~
+        -_normalize_rank(rank) int
+    }
+    
+    class RankConfig <<configuration>> #E8F5E9 {
+        +min_rank : int = 26 (7-dan)
+        +missing_rank_policy : str = "include"
+        +require_all_players : bool = True
+        +metadata_path : Optional~Path~
+        +use_filename_ranks : bool = True
+        +use_log_ranks : bool = True
+        --
+        +from_yaml(path) RankConfig$
+    }
+    
+    class GameMetadata <<metadata>> #E8F5E9 {
+        +game_id : str
+        +player_ranks : List~int~
+        +filename : str
+        +source : str
+        --
+        +min_player_rank : int
+        +max_player_rank : int
+        +avg_player_rank : float
+        +has_rank_info : bool
+        +all_ranks_known : bool
+    }
+    
+    RankFilter *-- RankConfig : "configured by"
+    RankFilter ..> GameMetadata : "extracts"
+    
+    note bottom of RankFilter
+      **Three rank sources (priority order):**
+      1. External metadata JSON file
+      2. In-log start_game event
+      3. Filename convention (e.g., "game_7dan_8dan_7dan_9dan.jsonl")
+      
+      Default: 7-dan minimum (top ~5% of players)
+    end note
+}
+
+' =============================================================================
+' DATASET
+' =============================================================================
+
+package "PyTorch Dataset" as dataset #FFF3E0 {
+    class MahjongBCDataset <<Dataset>> #FFF3E0 {
+        -states_path, actions_path, masks_path : Path
+        -state_shape : Tuple = (34, 4, 32)
+        -num_actions : int = 46
+        -mmap_mode : Optional~str~ = "r"
+        -validation_mode : str
+        -validation_samples : int
+        -filter_invalid : bool
+        -seed : int
+        -states, actions, masks : ndarray
+        -num_samples : int
+        -valid_indices : Optional~ndarray~
+        --
+        +__init__(states_path, actions_path, masks_path, state_shape, num_actions, mmap_mode, validation_mode, validation_samples, filter_invalid, seed)
+        +__len__() int
+        +__getitem__(idx) Dict~str, Tensor~
+        -_check_files_exist()
+        -_load_npy(path) ndarray
+        -_check_shapes()
+        -_real_index(idx) int
+        -_validate_or_raise()
+        -_build_valid_indices() ndarray
+        -_find_invalid_in_indices(indices, chunk_size) List~int~
+        +action_histogram(chunk_size) ndarray
+        +compute_class_weights(scheme, eps) Tensor
+    }
+    
+    note bottom of MahjongBCDataset
+      **Memory-efficient via mmap**
+      Loads NumPy arrays without full RAM copy
+      Validates samples on load
+      Supports class weights for imbalanced actions
+      Action histogram for dataset analysis
+    end note
+}
+
+' =============================================================================
+' SHANTEN CALCULATOR
+' =============================================================================
+
+package "Shanten Calculation" as shanten #F3E5F5 {
+    class ShantenCalculator <<auto-selects backend>> #F3E5F5 {
+        -backend : str
+        -backend_name : str
+        -_calc : Optional
+        --
+        +__init__(use_cache=True, use_tables=True)
+        +calculate(hand) int
+        +calculate_ukeire(hand, visible_tiles) UkeireResult
+        +find_legal_chi(hand, called_tile) List~List~int~~
+        +find_legal_pon(hand, called_tile) bool
+        +find_legal_daiminkan(hand, called_tile) bool
+        +find_legal_ankan(hand) List~int~
+        +find_legal_kakan(hand, existing_pon_tiles) List~int~
+        +is_tenpai(hand) bool
+        +is_complete(hand) bool
+        +find_winning_tiles(hand) List~int~
+        +get_backend_info() Dict
+    }
+    
+    note right of ShantenCalculator
+      **Three backends (auto-selected):**
+      1. Cython (100-200× faster)
+      2. Optimized Python (20-30×)
+      3. Pure Python (baseline)
+      
+      All backends share same API
+    end note
+}
+
+' =============================================================================
+' BELIEF TRACKER
+' =============================================================================
+
+package "Belief Tracking" as belief #FFEBEE {
+    class BeliefTracker <<defensive reasoning>> #FFEBEE {
+        -visible_counts : ndarray[34]
+        -player_discards : List~List~int~~
+        -riichi_players : List~bool~
+        -riichi_discard_snapshots : List~Optional~List~int~~~
+        -player_melds : List~List~int~~
+        -dora_indicators : List~int~
+        -remaining_prob : ndarray[34]
+        -genbutsu_safe : ndarray[34]
+        -suji_safe : ndarray[34]
+        -kabe_safe : ndarray[34]
+        -riichi_danger : ndarray[34]
+        --
+        +__init__()
+        +reset()
+        +record_hand_start(hands, dora_indicators)
+        +record_discard(player, tile)
+        +record_riichi(player)
+        +record_meld(player, tiles)
+        +record_own_hand(hand)
+        +update_features(own_hand, self_seat)
+        +get_features() ndarray[34, 6]
+        +get_safe_tiles(threshold) List~int~
+        +get_dangerous_tiles(threshold) List~int~
+        -_compute_remaining_prob()
+        -_compute_genbutsu(self_seat)
+        -_compute_suji()
+        -_compute_kabe()
+        -_compute_riichi_danger(self_seat)
+    }
+    
+    note bottom of BeliefTracker
+      **Heuristic defensive reasoning:**
+      - Genbutsu: 100% safe tiles
+      - Suji: 1-4-7, 2-5-8, 3-6-9 patterns
+      - Kabe: wall-based safety
+      - Riichi wait danger estimation
+      
+      Outputs 6 channels (26-31) of state tensor
+    end note
+}
+
+' =============================================================================
+' MODULE-LEVEL FUNCTIONS
+' =============================================================================
+
+package "Pipeline Entry Points" as entrypoints #ECEFF1 {
+    class PipelineFunctions <<module>> #ECEFF1 {
+        +parse_file(input_path, output_states, output_actions, output_masks, rank_filter) int
+        +build_dataset(input_paths, output_dir, chunk_size, rank_filter)
+        +discover_chunks(input_dir) Tuple
+        +validate_chunk_matching(state_ids, action_ids, mask_ids) List~str~
+        +tile_to_id(tile_str) int
+        +is_red_five(tile_str) bool
+        +red_five_index(tile_str) int
+    }
+}
+
+' =============================================================================
+' RELATIONSHIPS
+' =============================================================================
+
+PipelineFunctions ..> MJAILogParser : "instantiates"
+PipelineFunctions ..> RankFilter : "applies"
+PipelineFunctions ..> MahjongBCDataset : "outputs feed into"
+
+MahjongBCDataset ..> ShantenCalculator : "validates via"
+
+@enduml

@@ -1,0 +1,239 @@
+@startuml 4.3_evaluation_sequence
+' =============================================================================
+' C4 Level 4 — Code Diagram: Evaluation Pipeline Sequence
+' =============================================================================
+' Shows the runtime flow during evaluation with LLM analysis.
+' Render with: plantuml 4.3_evaluation_sequence.puml
+' =============================================================================
+
+skinparam backgroundColor #FEFEFE
+skinparam sequence {
+    ArrowColor #555555
+    LifeLineBorderColor #333333
+    LifeLineBackgroundColor #F5F5F5
+    ParticipantBackgroundColor #E3F2FD
+    ParticipantBorderColor #1565C0
+    ActorBackgroundColor #E8F5E9
+    ActorBorderColor #2E7D32
+}
+skinparam note {
+    BackgroundColor #FFFDE7
+    BorderColor #F9A825
+}
+skinparam defaultFontName Arial
+
+title C4 Level 4 — Evaluation Pipeline Sequence
+caption evaluation/evaluate.py — Full evaluation with LLM analysis
+
+actor "Researcher" as User #E8F5E9
+participant "evaluate.py\n(CLI)" as CLI #E3F2FD
+participant "EvaluationRunner" as Runner #E3F2FD
+participant "MahjongMultiAgentEnv" as Env #FFF3E0
+participant "EngineBridge" as Bridge #FFF3E0
+participant "RLlibAgent\n(main agent)" as Agent #FCE4EC
+participant "Opponent Agents\n(1-3)" as Opponents #FCE4EC
+participant "EvaluationMetrics" as Metrics #E8F5E9
+participant "StrategicDirector" as Director #FCE4EC
+participant "GameAnalyzer\n(Mode 1)" as Analyzer #FCE4EC
+participant "StrategicAdvisor\n(Mode 2)" as Advisor #FCE4EC
+participant "SemanticCache" as Cache #F3E5F5
+participant "LLM Backend\n(vLLM/API)" as LLM #FFCDD2
+participant "Weights & Biases" as WnB #F3E5F5
+
+== Setup ==
+
+User -> CLI : python evaluate.py --checkpoint_path ... --llm_analyze
+activate CLI
+
+CLI -> CLI : parse_args()
+CLI -> Director : StrategicDirector.from_config(llm_config)
+activate Director
+Director --> CLI : director instance
+deactivate Director
+
+CLI -> Runner : EvaluationRunner(args, llm_director)
+activate Runner
+
+Runner -> Env : MahjongMultiAgentEnv(config)
+activate Env
+Env -> Bridge : create_engine_bridge("mjx")
+activate Bridge
+Bridge --> Env : engine instance
+deactivate Bridge
+deactivate Env
+
+Runner -> Agent : RLlibAgent(checkpoint_path)
+activate Agent
+Agent -> Agent : Algorithm.from_checkpoint()
+Agent --> Runner : ready
+deactivate Agent
+
+Runner -> Opponents : create opponent agents (self/random/bc)
+activate Opponents
+Opponents --> Runner : ready
+deactivate Opponents
+
+== Game Loop ==
+
+loop For each game (num_games)
+    
+    Runner -> Env : reset(seed)
+    activate Env
+    Env -> Bridge : reset()
+    Bridge --> Env : initial state
+    deactivate Bridge
+    
+    loop Until game ends (or max_steps)
+        
+        Env -> Bridge : get_state_tensor(agent_id)
+        activate Bridge
+        Bridge --> Env : state (34×4×32)
+        deactivate Bridge
+        
+        Env -> Bridge : get_legal_actions(agent_id)
+        activate Bridge
+        Bridge --> Env : legal action list
+        deactivate Bridge
+        
+        opt Strategic decision point (riichi/meld/defense)
+            Env -> Advisor : should_consult(action_mask, state_dict)?
+            activate Advisor
+            Advisor --> Env : True
+            
+            Env -> Cache : get(state_signature)
+            activate Cache
+            alt Cache hit
+                Cache --> Env : cached advice
+            else Cache miss
+                deactivate Cache
+                Env -> Advisor : get_advice(snapshot)
+                Advisor -> Director : build_advisor_prompt(state_text)
+                activate Director
+                Director --> Advisor : messages list
+                deactivate Director
+                Advisor -> LLM : generate(messages, timeout=2s)
+                activate LLM
+                LLM --> Advisor : JSON response
+                deactivate LLM
+                Advisor -> Advisor : _parse_response(response_text)
+                Advisor -> Cache : put(state_dict, advice)
+                activate Cache
+                Cache --> Advisor : ack
+                deactivate Cache
+                Advisor --> Env : advice dict
+            end
+            deactivate Advisor
+            Env --> Env : attach advice to info dict
+        end
+        
+        Env -> Agent : get_action(obs)
+        activate Agent
+        Agent --> Env : action (int)
+        deactivate Agent
+        
+        par For each opponent (in parallel)
+            Env -> Opponents : get_action(obs)
+            activate Opponents
+            Opponents --> Env : action
+            deactivate Opponents
+        end
+        
+        Env -> Bridge : step(action_dict)
+        activate Bridge
+        Bridge --> Env : (obs, rewards, terminated, truncated, info)
+        deactivate Bridge
+        
+    end
+    
+    Env -> Bridge : get_final_ranks()
+    activate Bridge
+    Bridge --> Env : ranks dict
+    deactivate Bridge
+    
+    Env -> Bridge : get_final_scores()
+    activate Bridge
+    Bridge --> Env : scores dict
+    deactivate Bridge
+    
+    deactivate Env
+    
+    == Metrics Recording ==
+    
+    Runner -> Metrics : record_game(GameResult)
+    activate Metrics
+    Metrics --> Runner : ack
+    deactivate Metrics
+    
+    loop For each hand in game
+        Runner -> Metrics : record_hand(HandResult)
+        activate Metrics
+        Metrics --> Runner : ack
+        deactivate Metrics
+    end
+    
+    == LLM Post-Game Analysis (Mode 1) ==
+    
+    opt LLM Analysis Enabled
+        Runner -> Analyzer : analyze_game(game_result, metrics)
+        activate Analyzer
+        Analyzer -> Director : build_analyst_prompt(...)
+        activate Director
+        Director --> Analyzer : messages list
+        deactivate Director
+        Analyzer -> LLM : generate(messages, max_tokens=1000)
+        activate LLM
+        LLM --> Analyzer : analysis report (300-500 words)
+        deactivate LLM
+        Analyzer --> Runner : report text
+        deactivate Analyzer
+        Runner -> Runner : append to llm_reports list
+    end
+    
+    Runner -> Runner : append to game_summaries
+    
+end
+
+== Reporting ==
+
+Runner -> Metrics : print_summary()
+activate Metrics
+Metrics --> User : console output (5 metric categories)
+deactivate Metrics
+
+Runner -> Metrics : estimate_tenhou_rank()
+activate Metrics
+Metrics --> User : rank estimate (初心/雀傑/雀豪/雀聖/雀神)
+deactivate Metrics
+
+== Persistence ==
+
+Runner -> Runner : save() → evaluation_results.json
+Runner -> Runner : save() → llm_reports.json
+Runner -> Runner : save() → llm_advice_log.json
+
+Runner -> WnB : log_summary(final_metrics)
+activate WnB
+WnB --> Runner : ack
+deactivate WnB
+
+Runner -> WnB : log_artifact("eval-results", path)
+activate WnB
+WnB --> Runner : ack
+deactivate WnB
+
+Runner --> CLI : return metrics
+deactivate Runner
+
+CLI --> User : Evaluation complete
+
+deactivate CLI
+
+note over User, WnB
+  **Output artifacts:**
+  - evaluation_results.json (full metrics)
+  - llm_reports.json (post-game analyses)
+  - llm_advice_log.json (real-time advice log)
+  - W&B artifacts (versioned, shareable)
+end note
+
+@enduml
