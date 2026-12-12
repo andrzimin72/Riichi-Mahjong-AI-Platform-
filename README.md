@@ -78,9 +78,7 @@ c) Optuna / W&B Sweeps: Bayesian hyperparameter optimization.
 
 d) Mistral Small 3.x (via vLLM or API): The Large Language Model powering the Strategic Director.
 
-e) NumPy / SciPy: High-performance numerical processing and statistical analysis.
-
-f) Cython: Used to compile the shanten calculator for a 100-200x speedup.
+e) Cython: Used to compile the shanten calculator for a 100-200x speedup.
 
 ### 10. Do any counterparts to the platform we developed exist today?
 Yes, but with different focuses:
