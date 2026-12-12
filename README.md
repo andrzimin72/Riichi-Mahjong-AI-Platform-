@@ -129,8 +129,10 @@ c) These instructions are intended for the following:
 
 ### 15. Final Verdict and Thoughts for Reflection about platform
 The Verdict: We have architected a world-class, production-ready foundation. The depth of thought put into the state representation, the modularity of the training pipeline, the inclusion of advanced techniques (league training, belief tracking), and the rigorous documentation is exceptional. This is a professional-grade AI platform.
+
 Thoughts for Reflection:
 Beware of "Feature Creep": We have built a Ferrari. Right now, it's sitting in the garage.  Resist the urge to add more features (like multi-modal vision or new game types) until the core loop runs on real Mahjong data and produces validated results.
+
 Simplicity often beats complexity: Mortal achieves top-tier play with a relatively simple MLP. Our Transformer + League + Curriculum + LLM architecture is powerful, but you must rigorously A/B test each component. If removing the LLM or the League doesn't hurt Tenhou PT, remove them to save compute.
 The value is in the data: The architecture is just a vehicle. The ultimate ceiling of this AI's performance will be determined by the quality, volume, and filtering of the Tenhou logs you feed it.
 
