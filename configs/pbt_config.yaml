@@ -1,0 +1,148 @@
+# =============================================================================
+# configs/pbt_config.yaml
+#
+# Population-Based Training hyperparameter configuration.
+# Loaded by src/training/train_rl.py
+#
+# State Tensor: 34 x 4 x 32 channels (see engine_bridge.py for channel layout)
+#   Channels  0-3:   Hand tiles
+#   Channels  4-7:   Visible discards
+#   Channels  8-11:  Exposed melds
+#   Channel   12:    Dora indicators
+#   Channel   13:    Riichi status
+#   Channels 14-17:  Response context (last discard, discarder, distance, phase)
+#   Channels 18-22:  Game context (honba, kyotaku, wall, seat, wind)
+#   Channels 23-25:  Red five tracking (5m, 5p, 5s in AI's hand)
+#   Channels 26-31:  Belief tracking (visible count, remaining prob,
+#                    genbutsu, suji, kabe, riichi danger)
+#
+# ARCHITECTURES:
+#   model_type: "cnn" (Conv2D, default) or "transformer"
+#
+# OPPONENT MODELING:
+#   Adds 16 hand-crafted features per opponent to observations.
+#   IMPORTANT: Provides minimal benefit in pure self-play training.
+#   Enable only when evaluating against diverse opponents or using league training.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Model configuration
+# -----------------------------------------------------------------------------
+state_shape: [34, 4, 32]  # 32 channels
+num_actions: 46
+
+# Architecture: "cnn" (Conv2D) or "transformer"
+model_type: "cnn"
+
+# -----------------------------------------------------------------------------
+# Transformer hyperparameters (only used if model_type: "transformer")
+# -----------------------------------------------------------------------------
+transformer:
+  d_model: 256
+  nhead: 8
+  num_layers: 4
+  dim_feedforward: 1024
+  dropout: 0.1
+
+# Optional: let PBT mutate Transformer hyperparameters
+# transformer_mutations:
+#   d_model:
+#     type: choice
+#     values: [128, 256, 512]
+#   num_layers:
+#     type: choice
+#     values: [2, 4, 6]
+
+# -----------------------------------------------------------------------------
+# Opponent modeling (optional)
+# -----------------------------------------------------------------------------
+opponent_modeling:
+  enabled: false
+  embed_dim: 32
+  fusion_strategy: "concat"
+
+# -----------------------------------------------------------------------------
+# Curriculum learning
+# -----------------------------------------------------------------------------
+curriculum:
+  enabled: false
+  config_path: "./configs/curriculum.yaml"
+
+# -----------------------------------------------------------------------------
+# League training
+# -----------------------------------------------------------------------------
+league:
+  enabled: false
+  config_path: "./configs/league.yaml"
+
+# -----------------------------------------------------------------------------
+# Data filtering (rank-based)
+# -----------------------------------------------------------------------------
+rank_filter:
+  enabled: true
+  min_rank: 26              # 7-dan (Nanadan) or higher
+  missing_rank_policy: "include"
+  require_all_players: true
+  use_filename_ranks: true
+  use_log_ranks: true
+
+# -----------------------------------------------------------------------------
+# Base PPO hyperparameters
+# -----------------------------------------------------------------------------
+lr: 0.0005
+train_batch_size: 4000
+sgd_minibatch_size: 256
+num_sgd_iter: 10
+gamma: 0.99
+clip_param: 0.2
+vf_loss_coeff: 0.5
+entropy_coeff: 0.01
+lambda_: 0.95
+
+# -----------------------------------------------------------------------------
+# PBT Scheduler
+# -----------------------------------------------------------------------------
+perturbation_interval: 5
+quantile_fraction: 0.25
+resample_probability: 0.25
+
+hyperparam_mutations:
+  lr:
+    type: loguniform
+    min: 0.00001
+    max: 0.001
+  entropy_coeff:
+    type: uniform
+    min: 0.0
+    max: 0.05
+  clip_param:
+    type: uniform
+    min: 0.1
+    max: 0.3
+  sgd_minibatch_size:
+    type: choice
+    values: [128, 256, 512]
+
+# =============================================================================
+# TUNING GUIDE
+# =============================================================================
+#
+# ARCHITECTURE COMPARISON:
+#   Run both CNN and Transformer, compare in W&B.
+#
+# OPPONENT MODELING:
+#   Only enable for evaluation against diverse opponents or league training.
+#
+# CURRICULUM:
+#   Run with and without, compare in W&B.
+#
+# BELIEF TRACKING:
+#   Always enabled (built into the state tensor). Helps the AI learn
+#   defensive reasoning (genbutsu, suji, kabe patterns).
+#
+# COMMON ISSUES:
+#   Winning small hands but placing 3rd/4th   → Increase rank_rewards[1]
+#   Dealing in too often                      → Increase deal_in_penalty
+#   Too defensive, rarely winning             → Increase shanten_reduction_reward
+#   Never declaring riichi                    → Increase riichi_reward
+# =============================================================================

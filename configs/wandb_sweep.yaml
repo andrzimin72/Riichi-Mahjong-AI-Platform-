@@ -1,0 +1,54 @@
+# =============================================================================
+# configs/wandb_sweep.yaml
+#
+# W&B Sweep configuration for hyperparameter optimization.
+#
+# Usage:
+#   1. Create sweep:  wandb sweep configs/wandb_sweep.yaml
+#   2. Run agents:    wandb agent <sweep_id>
+# =============================================================================
+
+program: src/training/train_bc.py
+method: bayes  # Bayesian optimization (more efficient than random/grid)
+metric:
+  name: val/accuracy
+  goal: maximize
+
+parameters:
+  # Learning rate (log scale)
+  lr:
+    distribution: log_uniform_values
+    min: 0.00001
+    max: 0.01
+  
+  # Batch size
+  batch_size:
+    values: [128, 256, 512, 1024]
+  
+  # Weight decay
+  weight_decay:
+    distribution: log_uniform_values
+    min: 0.000001
+    max: 0.001
+  
+  # Gradient clipping
+  grad_clip:
+    values: [0.5, 1.0, 2.0, 5.0]
+  
+  # Dropout
+  # (Would need to add this as a parameter to train_bc.py)
+  # dropout:
+  #   values: [0.0, 0.1, 0.2, 0.3]
+
+early_terminate:
+  type: hyperband
+  min_iter: 3
+  s: 2
+
+# Run settings
+name: "mahjong-bc-sweep"
+project: "mahjong-rl"
+entity: null
+
+# Number of trials
+run_cap: 50

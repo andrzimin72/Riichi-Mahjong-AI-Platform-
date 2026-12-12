@@ -1,0 +1,134 @@
+# =============================================================================
+# configs/ray_cluster.yaml
+#
+# Ray cluster configuration for distributed training.
+#
+# This file configures the Ray cluster topology. It does NOT configure the
+# training itself — that's in pbt_config.yaml.
+#
+# USAGE:
+#   Single machine:  python scripts/start_ray_cluster.py --config configs/ray_cluster.yaml
+#   Multi-node:      Run on head node, then workers join via ray start --address=...
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Cluster topology
+# -----------------------------------------------------------------------------
+cluster:
+  # Head node resources (the node that runs the driver)
+  head_node:
+    num_cpus: 8
+    num_gpus: 1
+    memory_gb: 32
+    object_store_memory_gb: 10
+
+  # Worker nodes (for multi-node setup)
+  # Set to 0 for single-node training
+  worker_nodes:
+    count: 0
+    num_cpus_per_worker: 8
+    num_gpus_per_worker: 1
+    memory_gb_per_worker: 32
+
+  # Network
+  port: 6379              # Ray GCS server port
+  dashboard_port: 8265    # Ray dashboard port
+  dashboard_host: "0.0.0.0"  # Bind to all interfaces for remote access
+
+# -----------------------------------------------------------------------------
+# Resource allocation for training
+# -----------------------------------------------------------------------------
+training:
+  # Total resources to use for the PBT swarm
+  # These should be <= cluster resources
+  total_gpus: 1
+  total_cpus: 8
+
+  # Per-trial resources
+  trial_gpus: 0.5         # GPUs per trial (fractional OK)
+  trial_cpus: 2           # CPUs per trial
+
+  # Environment runners (rollout workers)
+  # Each runner runs one or more environment instances
+  env_runners_per_trial: 2
+  cpus_per_env_runner: 1
+
+# -----------------------------------------------------------------------------
+# Storage (for checkpoints and artifacts)
+# -----------------------------------------------------------------------------
+storage:
+  # Where to store checkpoints
+  # Options:
+  #   - "local": Local filesystem (single-node only)
+  #   - "nfs": Network filesystem (multi-node on-prem)
+  #   - "s3": AWS S3 (cloud)
+  #   - "gs": Google Cloud Storage (cloud)
+  backend: "local"
+
+  # Path or URI
+  # For local: absolute path
+  # For nfs: mount point
+  # For s3: s3://bucket-name/path
+  # For gs: gs://bucket-name/path
+  path: "./checkpoints/distributed"
+
+  # Sync frequency (seconds)
+  # How often to sync checkpoints to shared storage
+  sync_frequency: 300  # 5 minutes
+
+# -----------------------------------------------------------------------------
+# Fault tolerance
+# -----------------------------------------------------------------------------
+fault_tolerance:
+  # Enable automatic recovery from worker failures
+  enabled: false
+
+  # Maximum number of worker restarts
+  max_restarts: 3
+
+  # Timeout for worker health checks (seconds)
+  health_check_timeout: 60
+
+# -----------------------------------------------------------------------------
+# Monitoring
+# -----------------------------------------------------------------------------
+monitoring:
+  # Enable Ray dashboard
+  dashboard_enabled: true
+
+  # Enable Prometheus metrics export
+  prometheus_enabled: false
+  prometheus_port: 8079
+
+  # Enable Grafana integration
+  grafana_enabled: false
+
+# =============================================================================
+# EXAMPLE CONFIGURATIONS
+# =============================================================================
+#
+# Single GPU workstation:
+#   cluster.head_node.num_gpus: 1
+#   cluster.worker_nodes.count: 0
+#   training.total_gpus: 1
+#
+# 4-GPU workstation:
+#   cluster.head_node.num_gpus: 4
+#   cluster.worker_nodes.count: 0
+#   training.total_gpus: 4
+#   training.trial_gpus: 1
+#   training.num_samples: 4  (one trial per GPU)
+#
+# 2-node cluster (4 GPUs total):
+#   cluster.head_node.num_gpus: 2
+#   cluster.worker_nodes.count: 1
+#   cluster.worker_nodes.num_gpus_per_worker: 2
+#   training.total_gpus: 4
+#
+# Cloud (8 GPUs across 2 VMs):
+#   cluster.head_node.num_gpus: 4
+#   cluster.worker_nodes.count: 1
+#   cluster.worker_nodes.num_gpus_per_worker: 4
+#   storage.backend: "s3"
+#   storage.path: "s3://my-bucket/mahjong-checkpoints"
+# =============================================================================

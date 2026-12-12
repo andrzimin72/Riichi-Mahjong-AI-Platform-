@@ -1,0 +1,75 @@
+# =============================================================================
+# configs/league.yaml
+#
+# League training configuration (AlphaStar-style).
+#
+# IMPORTANT: League training is only beneficial when:
+#   1. You have a REAL game engine (not MockEngineBridge)
+#   2. You've established baseline self-play performance
+#   3. You observe the agent overfitting to narrow strategies
+#
+# Without a real engine, league training is just expensive plumbing.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Master switch
+# -----------------------------------------------------------------------------
+enabled: false   # Set to true to enable league training
+
+# -----------------------------------------------------------------------------
+# Agent counts
+# -----------------------------------------------------------------------------
+num_league_exploiters: 2   # Agents that find weaknesses in main
+num_main_exploiters: 1     # Agents that find weaknesses in exploiters
+
+# -----------------------------------------------------------------------------
+# Checkpointing
+# -----------------------------------------------------------------------------
+checkpoint_frequency: 10      # Iterations between checkpoints
+max_historical: 50            # Max historical opponents to keep
+checkpoint_dir: "./checkpoints/league"
+
+# -----------------------------------------------------------------------------
+# Matchmaking
+# -----------------------------------------------------------------------------
+# How to sample opponents for each training episode
+matchmaking:
+  historical_weight: 0.5      # 50% historical opponents
+  current_league_weight: 0.3  # 30% current league agents
+  self_play_weight: 0.2       # 20% self-play
+
+  # Priority sampling: favor opponents the main agent struggles against
+  priority_sampling: true
+  priority_temperature: 1.0   # Lower = more uniform, higher = more priority
+
+# -----------------------------------------------------------------------------
+# Exploiter training
+# -----------------------------------------------------------------------------
+exploiter_reset_frequency: 50        # Iterations between exploiter resets
+exploiter_learning_rate_multiplier: 2.0  # Exploiters learn faster than main
+
+# =============================================================================
+# TUNING GUIDE
+# =============================================================================
+#
+# If league training helps:
+#   - Increase num_league_exploiters (more diverse pressure)
+#   - Increase max_historical (more diverse opponents)
+#   - Adjust matchmaking weights (more historical = more stable)
+#
+# If league training hurts:
+#   - Reduce num_league_exploiters (less overhead)
+#   - Increase self_play_weight (more stable training)
+#   - Disable priority_sampling (more uniform sampling)
+#
+# Memory considerations:
+#   - Each historical checkpoint is ~50-100MB
+#   - 50 historical opponents = ~2.5-5GB
+#   - Adjust max_historical based on available disk space
+#
+# WHEN TO ENABLE:
+#   1. After mjx bridge is fully working
+#   2. After establishing baseline self-play performance
+#   3. When you observe the agent overfitting to narrow strategies
+#   4. When you have sufficient disk space for checkpoints
+# =============================================================================

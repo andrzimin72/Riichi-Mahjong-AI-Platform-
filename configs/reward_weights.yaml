@@ -1,0 +1,76 @@
+# =============================================================================
+# configs/reward_weights.yaml
+#
+# Reward weights for Mahjong RL training.
+# Loaded by MahjongRewardCalculator in src/env/reward_shaping.py
+#
+# Design Principles:
+#   - All rewards normalized to roughly [-1, +1]
+#   - Defense penalties stronger than offense rewards (loss aversion)
+#   - High-value wins rewarded more than quick low-value wins
+#   - 4th place is catastrophic — strongly discouraged
+#
+# Usage:
+#   python src/training/train_rl.py --reward_config configs/reward_weights.yaml
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Layer 3: Final Placement Rewards (sparse, applied at game end)
+# These are the most important — they define the ultimate objective.
+# -----------------------------------------------------------------------------
+rank_rewards:
+  1:  1.0    # 1st place — target outcome
+  2:  0.3    # 2nd place — acceptable
+  3: -0.3    # 3rd place — poor, should be avoided
+  4: -1.0    # 4th place — catastrophic (last place)
+
+# -----------------------------------------------------------------------------
+# Layer 2: Hand Outcome Rewards (medium frequency, applied at hand end)
+# -----------------------------------------------------------------------------
+win_reward: 0.5           # Base reward for winning any hand
+deal_in_penalty: -0.5     # Base penalty for dealing into opponent's win
+tenpai_bonus: 0.1         # Reward for being tenpai at exhaustive draw
+noten_penalty: -0.1       # Penalty for NOT being tenpai at exhaustive draw
+
+# Tiered bonuses for high-value wins (and matching penalties for deal-ins)
+# Applied ON TOP of the base win_reward / deal_in_penalty
+mangan_bonus: 0.2         # 8,000+ points (e.g., 3 han 70 fu, 4 han 40 fu)
+haneman_bonus: 0.3        # 12,000+ points (6-7 han)
+baiman_bonus: 0.4         # 16,000+ points (8-10 han)
+sanbaiman_bonus: 0.5      # 24,000+ points (11-12 han)
+yakuman_bonus: 0.7        # 32,000+ points (13+ han / yakuman)
+
+# -----------------------------------------------------------------------------
+# Layer 1: Intermediate Shaping Rewards (dense, applied every action)
+# These provide the "learning signal" between sparse hand/game outcomes.
+# Keep these SMALL — they should guide, not dominate.
+# -----------------------------------------------------------------------------
+shanten_reduction_reward: 0.02   # Per shanten step closer to tenpai
+ukeire_improvement_reward: 0.01  # Per tile of improved acceptance
+riichi_reward: 0.05              # For declaring riichi (when appropriate)
+safe_discard_reward: 0.01        # For discarding a safe tile vs riichi opponent
+dangerous_discard_penalty: -0.03 # For discarding dangerously vs riichi opponent
+
+# -----------------------------------------------------------------------------
+# Action IDs (must match src/env/engine_bridge.py)
+# Only change these if you modify the action space.
+# -----------------------------------------------------------------------------
+ACT_RIICHI: 35
+ACT_DISCARD_END: 33
+
+# =============================================================================
+# TUNING GUIDE
+# =============================================================================
+#
+# If your AI is:                        Try adjusting:
+# -----------------------------------------------------------------------------
+# Winning small hands but placing 3rd/4th   → Increase rank_rewards[1], decrease win_reward
+# Dealing in too often                      → Increase deal_in_penalty, dangerous_discard_penalty
+# Too defensive, rarely winning             → Increase shanten_reduction_reward, win_reward
+# Never declaring riichi                    → Increase riichi_reward
+# Not reaching tenpai at exhaustive draws   → Increase tenpai_bonus, noten_penalty
+# Chasing big hands but losing              → Decrease yakuman_bonus, increase rank_rewards[4]
+#
+# IMPORTANT: After changing weights, you MUST retrain from scratch.
+# The PBT swarm will adapt to the new reward landscape.
+# =============================================================================

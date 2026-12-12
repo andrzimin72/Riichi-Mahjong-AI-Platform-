@@ -1,0 +1,80 @@
+# =============================================================================
+# configs/wandb_config.yaml
+#
+# Weights & Biases configuration for experiment tracking.
+#
+# Usage:
+#   - Set WANDB_API_KEY environment variable
+#   - Or run: wandb login
+#
+# Modes:
+#   - online:  Sync to W&B servers (default)
+#   - offline: Log locally, sync later with `wandb sync`
+#   - disabled: No tracking
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Project settings
+# -----------------------------------------------------------------------------
+project: "mahjong-rl"
+entity: null  # Set to your W&B username or team name
+
+# -----------------------------------------------------------------------------
+# Run settings
+# -----------------------------------------------------------------------------
+run_name: null  # Auto-generated if null
+tags: []
+notes: ""
+group: null  # For grouping related runs (e.g., "pbt-sweep-1")
+
+# -----------------------------------------------------------------------------
+# Mode
+# -----------------------------------------------------------------------------
+mode: "online"  # "online", "offline", or "disabled"
+
+# -----------------------------------------------------------------------------
+# Local fallback (when W&B unavailable)
+# -----------------------------------------------------------------------------
+local_log_dir: "./logs/wandb_fallback"
+
+# -----------------------------------------------------------------------------
+# What to track
+# -----------------------------------------------------------------------------
+log_gradients: false
+log_parameters: false
+watch_model_freq: 100
+
+# -----------------------------------------------------------------------------
+# Artifacts
+# -----------------------------------------------------------------------------
+track_artifacts: true
+artifact_types:
+  - "dataset"
+  - "model"
+  - "config"
+  - "code"
+
+# -----------------------------------------------------------------------------
+# System metrics
+# -----------------------------------------------------------------------------
+log_system: true  # CPU, GPU, memory usage
+
+# =============================================================================
+# RECOMMENDED TAGS BY EXPERIMENT TYPE
+# =============================================================================
+#
+# Behavioral Cloning:
+#   tags: ["bc", "supervised", "<rank-filter>"]
+#
+# RL Training:
+#   tags: ["rl", "ppo", "pbt", "<reward-config>"]
+#
+# Evaluation:
+#   tags: ["eval", "<checkpoint-version>", "<opponent-type>"]
+#
+# Ablation studies:
+#   tags: ["ablation", "<what-changed>"]
+#
+# EXAMPLE:
+#   tags: ["bc", "7dan-filter", "26-channels", "red-five-tracking"]
+# =============================================================================

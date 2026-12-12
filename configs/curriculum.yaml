@@ -1,0 +1,114 @@
+# =============================================================================
+# configs/curriculum.yaml
+#
+# Curriculum learning configuration.
+#
+# Curriculum learning trains the agent on progressively harder tasks:
+#   Stage 0: Tile efficiency (discards only)
+#   Stage 1: Basic defense (one opponent in riichi)
+#   Stage 2: Meld decisions (chi/pon)
+#   Stage 3: Full game (all rules)
+#   Stage 4: Pressure play (honba pressure)
+#
+# Transition criteria:
+#   - fixed:     advance after N iterations
+#   - threshold: advance when metric >= value
+#   - combined:  advance when BOTH conditions are met
+#
+# IMPORTANT: Curriculum learning is experimental for Mahjong.
+# Run with and without curriculum, compare in W&B, and let the data decide.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Master switch
+# -----------------------------------------------------------------------------
+enabled: false   # Set to true to enable curriculum learning
+
+# -----------------------------------------------------------------------------
+# Starting stage (0 = easiest)
+# -----------------------------------------------------------------------------
+start_stage: 0
+
+# -----------------------------------------------------------------------------
+# Reset metric tracking on stage advance?
+# -----------------------------------------------------------------------------
+# If true, the manager forgets the best metric when advancing, so the next
+# stage's threshold is evaluated fresh. Recommended for threshold/combined modes.
+reset_on_advance: true
+
+# -----------------------------------------------------------------------------
+# Transition criteria
+# -----------------------------------------------------------------------------
+# Can be a single dict (applied to all transitions) or a list (one per transition).
+#
+# Examples:
+#
+# Fixed schedule (advance every 10 iterations):
+#   criteria:
+#     mode: fixed
+#     min_iterations: 10
+#
+# Reward threshold (advance when reward >= 15):
+#   criteria:
+#     mode: threshold
+#     min_iterations: 5
+#     metric_name: episode_reward_mean
+#     metric_threshold: 15.0
+#
+# Per-stage criteria (list):
+#   criteria:
+#     - {mode: fixed, min_iterations: 5}
+#     - {mode: threshold, min_iterations: 3, metric_name: episode_reward_mean, metric_threshold: 10.0}
+#     - {mode: combined, min_iterations: 5, metric_name: episode_reward_mean, metric_threshold: 20.0}
+#     - {mode: fixed, min_iterations: 10}
+#
+# Default: fixed schedule with 10 iterations per stage
+criteria:
+  mode: fixed
+  min_iterations: 10
+
+# -----------------------------------------------------------------------------
+# Custom stages (optional)
+# -----------------------------------------------------------------------------
+# Uncomment to override the default 5-stage curriculum.
+# Each stage needs: name, difficulty, description, enabled_features.
+#
+# stages:
+#   - name: warmup
+#     difficulty: 0
+#     description: "Very easy start"
+#     enabled_features:
+#       allow_discards: true
+#       allow_melds: false
+#       allow_riichi: false
+#       opponents_active: false
+#
+#   - name: full_game
+#     difficulty: 1
+#     description: "Jump straight to full game"
+#     enabled_features:
+#       allow_discards: true
+#       allow_melds: true
+#       allow_riichi: true
+#       opponents_active: true
+
+# =============================================================================
+# TUNING GUIDE
+# =============================================================================
+#
+# If curriculum helps:
+#   - Try different transition criteria (fixed vs threshold)
+#   - Try different numbers of stages (fewer = simpler curriculum)
+#   - Try different starting stages (skip the easiest if you have lots of data)
+#
+# If curriculum hurts:
+#   - The agent may be overfitting to easy stages. Try shorter time at each stage.
+#   - The stages may be too coarse. Try more fine-grained stages.
+#   - Curriculum may not help for this problem. Disable it.
+#
+# Comparison experiment:
+#   Run two W&B runs side by side:
+#     - Run A: curriculum enabled, fixed 10 iterations per stage
+#     - Run B: curriculum disabled (full game from start)
+#   Compare episode_reward_mean curves and final performance.
+# =============================================================================

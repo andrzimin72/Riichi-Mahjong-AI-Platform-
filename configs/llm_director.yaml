@@ -1,0 +1,107 @@
+# =============================================================================
+# configs/llm_director.yaml
+#
+# LLM Strategic Director configuration.
+#
+# MODES:
+#   Mode 1 (analyzer): Post-game analysis. Lightweight, no impact on training.
+#   Mode 2 (advisor):  Real-time strategic advice at key decision points.
+#                      Adds latency but can improve strategic play.
+#
+# BACKENDS:
+#   - mock:    For testing without a real model
+#   - vllm:    Local inference with vLLM (fastest, requires GPU)
+#   - openai:  API-based (Mistral via Together AI, etc.)
+#
+# COSTS:
+#   - vLLM with 4-bit quantization: ~12GB VRAM, ~100-200ms per call
+#   - vLLM full precision: ~48GB VRAM, ~50-100ms per call
+#   - API: $0.01-0.10 per call, ~500-1000ms latency
+#
+# IMPORTANT:
+#   The LLM is an ADVISOR, not a decision-maker. The RL agent remains the
+#   primary decision-maker. The LLM provides strategic context at key moments.
+# =============================================================================
+
+# Master switch
+enabled: false
+
+# -----------------------------------------------------------------------------
+# LLM backend configuration
+# -----------------------------------------------------------------------------
+llm:
+  # Backend: "mock" | "vllm" | "openai"
+  backend: "mock"
+
+  # For vllm backend:
+  model_path: "mistralai/Mistral-Small-3.1-24B-Instruct-2503"
+  quantization: "awq"  # "awq" (4-bit) or null for full precision
+  gpu_memory_utilization: 0.9
+  max_model_len: 8192
+
+  # For openai backend:
+  # api_key: "your-api-key-here"
+  # base_url: "https://api.mistral.ai/v1"
+  # model: "mistral-small-latest"
+
+  # Common:
+  temperature: 0.3  # Low for consistent advice
+  max_tokens: 500
+
+# -----------------------------------------------------------------------------
+# Mode 1: Post-game analyzer
+# -----------------------------------------------------------------------------
+analyzer:
+  enabled: true
+  max_tokens: 1000
+  temperature: 0.5
+
+# -----------------------------------------------------------------------------
+# Mode 2: Real-time strategic advisor
+# -----------------------------------------------------------------------------
+advisor:
+  enabled: true
+
+  # Caching (CRITICAL for performance)
+  cache_enabled: true
+  cache_size: 10000
+  similarity_threshold: 0.85  # 0.0-1.0, higher = stricter matching
+
+  # Prompt configuration
+  few_shot: true              # Include few-shot examples
+  include_hints: true         # Include strategic hints in state serialization
+
+  # Performance
+  timeout_seconds: 2.0        # Max time to wait for LLM response
+
+# =============================================================================
+# USAGE GUIDE
+# =============================================================================
+#
+# TESTING (no real LLM):
+#   enabled: true
+#   llm.backend: "mock"
+#
+# LOCAL INFERENCE (requires GPU with 12GB+ VRAM):
+#   enabled: true
+#   llm.backend: "vllm"
+#   llm.quantization: "awq"
+#
+# API-BASED (Mistral API):
+#   enabled: true
+#   llm.backend: "openai"
+#   llm.api_key: "..."
+#   llm.base_url: "https://api.mistral.ai/v1"
+#   llm.model: "mistral-small-latest"
+#
+# INTEGRATION:
+#   from src.llm_director import StrategicDirector
+#   director = StrategicDirector.from_config("configs/llm_director.yaml")
+#
+#   # Post-game analysis:
+#   report = director.analyze_game(game_result, metrics)
+#
+#   # Real-time advice:
+#   if director.should_advise(action_mask, state_dict):
+#       advice = director.get_advice(snapshot)
+# =============================================================================
