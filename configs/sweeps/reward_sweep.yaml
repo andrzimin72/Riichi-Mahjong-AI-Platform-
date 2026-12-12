@@ -1,0 +1,107 @@
+# =============================================================================
+# configs/sweeps/reward_sweep.yaml
+#
+# Reward weight tuning sweep.
+#
+# Tunes the reward shaping weights in reward_weights.yaml.
+# This is the MOST IMPORTANT sweep for Mahjong skill.
+#
+# Objective: Maximize Tenhou PT (requires mjx engine)
+#
+# Usage:
+#   python scripts/run_sweep.py --config configs/sweeps/reward_sweep.yaml
+#
+# Cost estimate:
+#   - 50 trials × 4 hours each = 200 GPU-hours
+#   - This is EXPENSIVE — only run after mjx bridge is working
+# =============================================================================
+
+name: "reward-weight-sweep"
+objective: "tenhou_pt"
+direction: "maximize"
+
+backend: "optuna"
+
+optuna:
+  sampler: "tpe"
+  pruner: "median"
+  n_trials: 50
+
+search_space:
+  # Offense vs defense balance
+  win_reward:
+    type: "uniform"
+    min: 0.3
+    max: 0.7
+
+  deal_in_penalty:
+    type: "uniform"
+    min: -0.7
+    max: -0.3
+
+  # Intermediate rewards
+  shanten_reduction_reward:
+    type: "uniform"
+    min: 0.01
+    max: 0.05
+
+  ukeire_improvement_reward:
+    type: "uniform"
+    min: 0.005
+    max: 0.02
+
+  # Riichi strategy
+  riichi_reward:
+    type: "uniform"
+    min: 0.03
+    max: 0.08
+
+  # Placement rewards
+  rank_rewards_1st:
+    type: "uniform"
+    min: 0.8
+    max: 1.2
+
+  rank_rewards_4th:
+    type: "uniform"
+    min: -1.2
+    max: -0.8
+
+training:
+  config_file: "./configs/pbt_config.yaml"
+  num_samples: 4
+  max_iterations: 50
+  timeout_seconds: 14400  # 4 hours per trial
+
+evaluation:
+  checkpoint_path: "./checkpoints/sweep/reward/best/"
+  num_games: 200
+  engine: "mjx"  # Requires mjx bridge!
+
+# =============================================================================
+# CRITICAL NOTES
+# =============================================================================
+#
+# THIS SWEEP REQUIRES:
+#   1. Working mjx bridge (NOT mock engine)
+#   2. At least 200 evaluation games per trial
+#   3. Significant compute (200 GPU-hours)
+#
+# DO NOT RUN THIS SWEEP UNTIL:
+#   - mjx bridge is fully integrated
+#   - Baseline self-play performance is established
+#   - You have sufficient compute budget
+#
+# Expected outcome:
+#   - Optimal reward weights for Mahjong skill
+#   - 10-20% improvement in Tenhou PT
+#
+# Cost:
+#   - 50 trials × 4 hours = 200 GPU-hours
+#   - On 8 GPUs in parallel: ~25 hours
+#   - Cost (cloud): ~$200-600 depending on GPU
+#
+# Alternative:
+#   - Manual tuning based on analysis of training curves
+#   - Smaller sweep (20 trials) for faster iteration
+# =============================================================================

@@ -1,1 +1,105 @@
+# =============================================================================
+# configs/sweeps/bc_sweep.yaml
+#
+# Behavioral Cloning hyperparameter sweep configuration.
+#
+# Tunes:
+#   - Learning rate
+#   - Batch size
+#   - Weight decay
+#   - Gradient clipping
+#   - Dropout rate
+#
+# Objective: Maximize validation accuracy
+#
+# Usage:
+#   python scripts/run_sweep.py --config configs/sweeps/bc_sweep.yaml
+#
+# Cost estimate:
+#   - 30 trials × 30 min each = 15 GPU-hours
+# =============================================================================
 
+# -----------------------------------------------------------------------------
+# Sweep metadata
+# -----------------------------------------------------------------------------
+name: "bc-hyperparameter-sweep"
+objective: "bc_val_accuracy"
+direction: "maximize"
+
+# -----------------------------------------------------------------------------
+# Backend
+# -----------------------------------------------------------------------------
+backend: "optuna"  # or "wandb"
+
+# Optuna-specific
+optuna:
+  sampler: "tpe"  # Tree-structured Parzen Estimator
+  pruner: "median"  # Median pruning for early stopping
+  n_trials: 30
+
+# W&B-specific (if using wandb backend)
+wandb:
+  project: "mahjong-rl"
+  method: "bayes"
+
+# -----------------------------------------------------------------------------
+# Search space
+# -----------------------------------------------------------------------------
+search_space:
+  lr:
+    type: "loguniform"
+    min: 0.00001
+    max: 0.01
+
+  batch_size:
+    type: "choice"
+    values: [128, 256, 512, 1024]
+
+  weight_decay:
+    type: "loguniform"
+    min: 0.000001
+    max: 0.001
+
+  grad_clip:
+    type: "choice"
+    values: [0.5, 1.0, 2.0, 5.0]
+
+  dropout:
+    type: "uniform"
+    min: 0.0
+    max: 0.3
+
+# -----------------------------------------------------------------------------
+# Training configuration
+# -----------------------------------------------------------------------------
+training:
+  data_dir: "./data/processed"
+  output_dir: "./checkpoints/sweep/bc"
+  epochs: 15
+  timeout_seconds: 3600  # 1 hour per trial
+
+# -----------------------------------------------------------------------------
+# Early stopping
+# -----------------------------------------------------------------------------
+early_stopping:
+  enabled: true
+  patience: 5  # Stop if no improvement for 5 epochs
+
+# =============================================================================
+# NOTES
+# =============================================================================
+#
+# This sweep assumes you have:
+#   1. Parsed Tenhou logs into data/processed/
+#   2. At least 100k training samples
+#   3. A GPU with 8GB+ VRAM
+#
+# Expected runtime:
+#   - 30 trials × 30 min = 15 GPU-hours
+#   - On a single RTX 3090: ~15 hours
+#   - On 4 GPUs in parallel: ~4 hours
+#
+# Cost (cloud):
+#   - AWS g5.xlarge (1 A10G): $1.00/hr × 15 hrs = $15
+#   - GCP a2-highgpu-1g (1 A100): $2.93/hr × 15 hrs = $44
+# =============================================================================

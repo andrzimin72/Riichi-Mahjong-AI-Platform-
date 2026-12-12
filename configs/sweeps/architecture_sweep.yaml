@@ -1,0 +1,84 @@
+# =============================================================================
+# configs/sweeps/architecture_sweep.yaml
+#
+# Architecture comparison sweep.
+#
+# Compares:
+#   - CNN vs Transformer
+#   - Transformer hyperparameters (d_model, num_layers, nhead)
+#
+# Objective: Maximize validation accuracy
+#
+# Usage:
+#   python scripts/run_sweep.py --config configs/sweeps/architecture_sweep.yaml
+#
+# Cost estimate:
+#   - 20 trials × 1 hour each = 20 GPU-hours
+# =============================================================================
+
+name: "architecture-sweep"
+objective: "bc_val_accuracy"
+direction: "maximize"
+
+backend: "optuna"
+
+optuna:
+  sampler: "tpe"
+  pruner: "median"
+  n_trials: 20
+
+search_space:
+  model_type:
+    type: "choice"
+    values: ["cnn", "transformer"]
+
+  # CNN-specific (ignored if model_type=transformer)
+  cnn_dropout:
+    type: "uniform"
+    min: 0.0
+    max: 0.3
+
+  # Transformer-specific (ignored if model_type=cnn)
+  transformer_d_model:
+    type: "choice"
+    values: [128, 256, 512]
+
+  transformer_num_layers:
+    type: "choice"
+    values: [2, 4, 6]
+
+  transformer_nhead:
+    type: "choice"
+    values: [4, 8, 16]
+
+  transformer_dropout:
+    type: "uniform"
+    min: 0.0
+    max: 0.3
+
+training:
+  data_dir: "./data/processed"
+  output_dir: "./checkpoints/sweep/architecture"
+  epochs: 15
+  timeout_seconds: 7200  # 2 hours per trial (Transformer is slower)
+
+early_stopping:
+  enabled: true
+  patience: 5
+
+# =============================================================================
+# NOTES
+# =============================================================================
+#
+# This sweep compares architectures to determine which is better for Mahjong.
+#
+# Expected outcome:
+#   - If CNN wins: stick with CNN, it's faster
+#   - If Transformer wins: use Transformer for final training
+#   - If tie: use CNN (faster, simpler)
+#
+# Cost:
+#   - 20 trials × 1 hour = 20 GPU-hours
+#   - On a single RTX 3090: ~20 hours
+#   - Cost (cloud): ~$20-60 depending on GPU
+# =============================================================================
