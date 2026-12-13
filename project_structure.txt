@@ -165,8 +165,9 @@ riichi_mahjong_AI_platform_project/
 │   └── test_visualization.py          # Visualization tests
 │
 ├── docs/                              # Documentation
-│   ├── distributed_training.md        # Distributed training guide
-│   └── mjx_integration.md             # mjx bridge integration guide
+│   ├── architecture/                  # Architecture C4 model(Marmaid+PlantUlm)
+│   ├── instructions/                  # TechnicalWhitepaper+OperationsRunbook+UserGuide
+│   └── presentation/                  # Review+Demo+Presentation+Executive Summary
 │
 ├── data/                              # Data (gitignored)
 │   ├── raw/                           # Raw MJAI JSONL logs
