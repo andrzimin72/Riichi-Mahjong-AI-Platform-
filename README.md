@@ -58,7 +58,7 @@ a) Compute Intensive: Training the Transformer architecture with PBT requires si
 
 b) Data Dependency: Performance is strictly bounded by the quality and quantity of the input data (expert logs).
 
-c) Engine Dependency: As repeatedly noted, the system currently relies on a mock engine. It cannot produce valid Mahjong skill metrics until the mjx bridge is fully integrated.
+c) Engine Dependency: The system currently cannot produce valid Mahjong skill metrics until the mjx bridge is fully integrated.
 
 d) LLM Hallucination: The LLM provides plausible strategic rationalizations, but these are post-hoc explanations, not guaranteed ground-truth causal logic.
 
