@@ -1,5 +1,7 @@
 ## Riichi-Mahjong-AI-Platform-
 
+This platform is explicitly designed and calibrated for Standard Japanese Riichi Mahjong, specifically the rule set used by Tenhou.net.
+
 ### 1. What exactly is the software product we have created?
 We have created a comprehensive, research-grade Reinforcement Learning (RL) framework specifically designed for Riichi Mahjong. It is not just a "Mahjong bot"; it is an end-to-end MLOps platform that handles data ingestion (parsing expert logs), advanced state representation (32-channel tensors), dual-phase training (Behavioral Cloning + Population-Based Training), multi-agent evaluation, rich visualization, and a novel Large Language Model (LLM) integration for strategic explanation.
 
