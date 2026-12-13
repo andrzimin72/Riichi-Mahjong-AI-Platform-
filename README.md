@@ -113,7 +113,7 @@ a) B2B Licensing (High Potential): License the training framework or pre-trained
 b) B2C SaaS Coaching App (Medium Potential): A web app where users upload their Tenhou/Mahjong Soul game logs. The AI analyzes the game, highlights mistakes, and provides LLM-generated commentary. ($5 - $15/month subscription).
 
 ### 14. Full SetUp and QuickStart:
-a) Instructions for using Demonstration Python script, Full-SetUp Platform are posted in the directory folder (https://github.com/andrzimin72/Riichi-Mahjong-AI-Platform-/tree/main/docs/instructions/).
+a) Instructions for using Demonstration script, Full-SetUp Platform are posted in the directory folder (https://github.com/andrzimin72/Riichi-Mahjong-AI-Platform-/tree/main/docs/instructions/).
 
 b) For deeper technical details, refer to the companion documents in the directory folder /docs/:
 - High Architecture, C4 Models and Network Infrastructure (/docs/architecture/);
